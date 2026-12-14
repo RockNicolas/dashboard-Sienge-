@@ -15,6 +15,40 @@ const SEM_OBRA = 'Sem obra';
 
 const classeABC = (acumulado: number): ItemABC['classe'] => (acumulado <= 80 ? 'A' : acumulado <= 95 ? 'B' : 'C');
 
+const normNome = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
+/** Nome que identifica o fornecedor. "Fornecedor 123" é só o código, não une ninguém. */
+const nomeChave = (s: string) => {
+  const n = normNome(s);
+  return !n || n === 'sem fornecedor' || /^fornecedor \d+$/.test(n) ? '' : n;
+};
+const docChave = (s: string) => { const d = s.replace(/\D/g, ''); return d.length >= 11 ? d : ''; };
+
+/**
+ * Mesmo credor em dois cadastros (mesmo CNPJ, ou o mesmo nome quando o CNPJ falta) vira uma chave só.
+ * Quem tem CNPJ é resolvido primeiro, para o cadastro sem documento entrar no grupo do nome.
+ */
+export function chavesFornecedor(compras: Compra[], cadastros: FornecedorCadastro[] = []): Map<string, string> {
+  const cad = new Map(cadastros.map(c => [c.id, c]));
+  const nomeDe = (id: string) => nomeChave(cad.get(id)?.nome || compras.find(c => c.fornecedorId === id)?.fornecedor || '');
+  const ids = [...new Set(compras.map(c => c.fornecedorId))]
+    .sort((a, b) => (docChave(cad.get(b)?.cnpj ?? '') ? 1 : 0) - (docChave(cad.get(a)?.cnpj ?? '') ? 1 : 0));
+  const chave = new Map<string, string>();
+  const porDoc = new Map<string, string>();
+  const porNome = new Map<string, string>();
+  for (const id of ids) {
+    const doc = docChave(cad.get(id)?.cnpj ?? '');
+    const nome = nomeDe(id);
+    const k = (doc && porDoc.get(doc)) || (nome && porNome.get(nome)) || id;
+    chave.set(id, k);
+    if (doc && !porDoc.has(doc)) porDoc.set(doc, k);
+    if (nome && !porNome.has(nome)) porNome.set(nome, k);
+  }
+  return chave;
+}
+
+export const contarFornecedores = (compras: Compra[], cadastros: FornecedorCadastro[] = []) =>
+  new Set(chavesFornecedor(compras, cadastros).values()).size;
+
 const topInsumos = (l: Compra[], n: number) => [...agrupar(l, x => x.insumoId)]
   .map(([, g]) => ({ insumo: g[0].insumo, valor: r2(soma(g, x => x.valor)) }))
   .sort((a, b) => b.valor - a.valor).slice(0, n);
@@ -32,9 +66,9 @@ function agrupar<T>(arr: T[], chave: (x: T) => string): Map<string, T[]> {
 }
 
 // filtro de obra: compras pela obra do pedido (buildingId); consumo pela obra do movimento
-function filtrar(d: Dados, { from, to, obraId }: Filtros): Dados {
+function filtrar(d: Dados, { from, to, obraId, obrasIds }: Filtros): Dados {
   const dentro = (x: { data: string }) => x.data >= from && x.data <= to;
-  const daObra = (x: { obraId: string }) => !obraId || x.obraId === obraId;
+  const daObra = (x: { obraId: string }) => (obraId ? x.obraId === obraId : !obrasIds || obrasIds.includes(x.obraId));
   return {
     obras: d.obras,
     compras: d.compras.filter(c => dentro(c) && daObra(c)),
@@ -49,14 +83,14 @@ function serieMensal(arr: { data: string; valor: number }[]): PontoMensal[] {
   return [...m].sort().map(([k, v]) => ({ mes: k, valor: r2(v) }));
 }
 
-function resumo(compras: Compra[], consumos: Consumo[]): Resumo {
+function resumo(compras: Compra[], consumos: Consumo[], cadastros: FornecedorCadastro[] = []): Resumo {
   const comprado = soma(compras, c => c.valor);
   const consumido = soma(consumos, c => c.valor);
   const pedidos = new Set(compras.map(c => c.pedido)).size;
   return {
     comprado: r2(comprado), consumido: r2(consumido), saldo: r2(comprado - consumido),
     pctConsumido: comprado ? r2((consumido / comprado) * 100) : 0,
-    fornecedores: new Set(compras.map(c => c.fornecedorId)).size,
+    fornecedores: contarFornecedores(compras, cadastros),
     insumos: new Set(compras.map(c => c.insumoId)).size,
     pedidos,
     obras: new Set(consumos.map(c => c.obraId)).size,
@@ -79,13 +113,17 @@ function consumoMaterial(consumos: Consumo[]): ConsumoMaterial[] {
 function rankingFornecedores(compras: Compra[], cadastros: FornecedorCadastro[] = []): RankingFornecedor[] {
   const total = soma(compras, c => c.valor) || 1;
   const cad = new Map(cadastros.map(c => [c.id, c]));
+  const chaves = chavesFornecedor(compras, cadastros);
   let acum = 0;
-  return [...agrupar(compras, c => c.fornecedorId)].map(([fornecedorId, l]) => {
+  return [...agrupar(compras, c => chaves.get(c.fornecedorId) ?? c.fornecedorId)].map(([fornecedorId, l]) => {
     const prazos = l.filter(x => x.prazoEntrega != null);
     const valor = soma(l, x => x.valor);
     const pedidos = agrupar(l, x => x.pedido);
+    const ids = [...new Set(l.map(x => x.fornecedorId))];
+    const cadastro = ids.map(id => cad.get(id)).find(c => c?.cnpj) ?? ids.map(id => cad.get(id)).find(Boolean) ?? null;
+    const nome = cadastro?.nome || l.find(x => nomeChave(x.fornecedor))?.fornecedor || l[0].fornecedor;
     return {
-      fornecedorId, fornecedor: l[0].fornecedor,
+      fornecedorId, fornecedor: nome,
       valor: r2(valor),
       participacao: r2((valor / total) * 100),
       pedidos: pedidos.size,
@@ -97,7 +135,8 @@ function rankingFornecedores(compras: Compra[], cadastros: FornecedorCadastro[] 
       atrasados: [...pedidos.values()].filter(g => g[0].atrasado).length,
       ultimaCompra: l.reduce((m, x) => (x.data > m ? x.data : m), ''),
       topInsumos: topInsumos(l, 3),
-      cadastro: cad.get(fornecedorId) ?? null,
+      cadastro,
+      ids,
     };
   }).sort((a, b) => b.valor - a.valor).map(f => {
     acum += f.valor;
@@ -223,7 +262,7 @@ export const AnalyticsService = {
   dashboard(dados: Dados, filtros: Filtros): DashboardData {
     const { compras, consumos, fornecedores } = filtrar(dados, filtros);
     return {
-      resumo: resumo(compras, consumos),
+      resumo: resumo(compras, consumos, fornecedores),
       consumoMaterial: consumoMaterial(consumos),
       fornecedores: rankingFornecedores(compras, fornecedores),
       obras: consumoObra(consumos),

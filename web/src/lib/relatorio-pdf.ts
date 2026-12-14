@@ -23,7 +23,7 @@ const COR: Record<'marca' | 'texto' | 'suave' | 'linha' | 'fundo' | 'neg' | 'pos
   fundo: [243, 246, 251], neg: [196, 51, 47], pos: [11, 122, 83],
 };
 // gráficos e cartões: cores de série vivas (sem as de status) e cor de status onde há bom/ruim — mesma regra da tela
-const PRINCIPAL = '#4f46e5', SECUNDARIA = '#9333ea', TERCIARIA = '#0284c7', REFERENCIA = '#c7d2fe';
+const PRINCIPAL = '#c50038', SECUNDARIA = '#92002b', TERCIARIA = '#e15a78', REFERENCIA = '#f8d5dc';
 const COR_STATUS = { bom: '#16a34a', melhorar: '#eab308', atencao: '#ea580c', ruim: '#dc2626' } as const;
 const corMargem = (resultado: number, receitas: number) => { const st = statusMargem(resultado, receitas); return st ? COR_STATUS[st.nivel] : PRINCIPAL; };
 const LIMITE_ITENS = 300;

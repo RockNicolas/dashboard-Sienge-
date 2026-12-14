@@ -73,13 +73,13 @@ function Skyline() {
     <svg className="lg-skyline" viewBox="0 0 1440 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
         <linearGradient id="lg-predio" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#1d2b4a" />
-          <stop offset="1" stopColor="#0c1424" />
+          <stop offset="0" stopColor="#22263a" />
+          <stop offset="1" stopColor="#0e1018" />
         </linearGradient>
       </defs>
       {predios.map((p, i) => (
         <g key={i}>
-          <rect x={p.x} y={240 - p.h} width={p.w} height={p.h} fill="url(#lg-predio)" stroke="rgba(134,182,239,.12)" />
+          <rect x={p.x} y={240 - p.h} width={p.w} height={p.h} fill="url(#lg-predio)" stroke="rgba(255,138,163,.16)" />
           {p.jan.map((j, k) => (
             <rect key={k} className="lg-janela" x={j.x} y={j.y} width="6" height="8" rx="1"
               style={{ animationDelay: `${j.d}s`, animationDuration: `${j.t}s` }} />
@@ -87,13 +87,13 @@ function Skyline() {
         </g>
       ))}
       {/* guindaste */}
-      <g className="lg-guindaste" stroke="#86b6ef" strokeWidth="2" fill="none">
+      <g className="lg-guindaste" stroke="#ff8aa3" strokeWidth="2" fill="none">
         <path d="M1060 240V34M1052 240V34M1052 60l8 12-8 12 8 12-8 12 8 12-8 12 8 12-8 12 8 12-8 12 8 12-8 12 8 12" strokeWidth="1.2" />
         <g className="lg-lanca">
           <path d="M960 34h230M960 44h230M1056 34l-96 10M1056 34l134 10" strokeWidth="1.4" />
-          <rect x="962" y="36" width="22" height="16" fill="#86b6ef" fillOpacity=".25" />
+          <rect x="962" y="36" width="22" height="16" fill="#ff8aa3" fillOpacity=".25" />
           <g className="lg-carro">
-            <rect x="1120" y="42" width="12" height="6" fill="#86b6ef" />
+            <rect x="1120" y="42" width="12" height="6" fill="#ff8aa3" />
             <g className="lg-gancho">
               <path d="M1126 48v62" strokeWidth="1" />
               <rect x="1112" y="110" width="28" height="12" rx="1.5" fill="#eda100" fillOpacity=".85" stroke="none" />

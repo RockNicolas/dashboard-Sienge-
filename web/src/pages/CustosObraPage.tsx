@@ -54,8 +54,14 @@ function Detalhe({ o, comprado }: { o: CustoObra; comprado: CompraObra | undefin
   const orcada = o.orcado > 0;
   return (
     <>
+      {o.foraOrcamento > 0 && (
+        <p className="aviso-sync">
+          {o.foraOrcamento} {o.foraOrcamento === 1 ? 'insumo foi comprado e apropriado' : 'insumos foram comprados e apropriados'} sem constar no orçamento
+          {o.orcamentoDaPlanilha ? ' — o valor orçado abaixo é o da planilha, não de cada insumo' : ''}.
+        </p>
+      )}
       <Kpis>
-        <Kpi titulo="Orçado" valor={brl(o.orcado)} sub="itens do orçamento" />
+        <Kpi titulo="Orçado" valor={brl(o.orcado)} sub={o.orcamentoDaPlanilha ? 'planilha de orçamento' : 'itens do orçamento'} />
         <Kpi titulo="Atendido (realizado)" valor={brl(o.atendido)} sub={`${realizado(o)} do orçado`} />
         <Kpi titulo="Pendente (comprometido)" valor={brl(o.pendente)} sub="pedidos e contratos em aberto" />
         <Kpi titulo="Saldo do orçamento" valor={saldo(o)} sub={orcada ? 'orçado − atendido − pendente' : 'obra sem orçamento no Sienge'} status={statusOrcamento(o)} />
@@ -119,7 +125,11 @@ function Detalhe({ o, comprado }: { o: CustoObra; comprado: CompraObra | undefin
 
       <Card titulo="Por insumo">
         <Tabela linhas={insumos} colunas={[
-          { t: 'Insumo', f: r => <><CodInsumo id={r.insumoId} />{r.insumo}{r.codigo && <small className="muted bloco">cód. aux. {r.codigo}</small>}</> },
+          { t: 'Insumo', f: r => <>
+            <CodInsumo id={r.insumoId} />{r.insumo}
+            {r.codigo && <small className="muted bloco">cód. aux. {r.codigo}</small>}
+            {r.foraOrcamento && <small className="neg bloco">fora do orçamento</small>}
+          </> },
           { t: 'Tipo', f: r => TIPOS[r.categoria] ?? r.categoria, sec: true },
           { t: 'Qtd. orçada', f: r => `${num(r.qtdOrcada)} ${r.un}`, sec: true },
           { t: 'Qtd. pendente', f: r => `${num(r.qtdPendente)} ${r.un}`, sec: true },
@@ -202,7 +212,11 @@ export default function CustosObraPage() {
           <Card titulo="Por obra" largo>
             <p className="muted">Clique em uma obra para ver o detalhe por tipo de insumo, serviço e insumo.</p>
             <Tabela linhas={obras} aoClicar={o => abrir(o.obraId)} tituloLinha={o => `Ver detalhe de ${o.obra}`} colunas={[
-              { t: 'Obra', f: o => <><NomeLink>{o.obra}</NomeLink>{o.atualizado && <small className="muted bloco">Sienge: {dataHora(o.atualizado)}</small>}</> },
+              { t: 'Obra', f: o => <>
+                <NomeLink>{o.obra}</NomeLink>
+                {o.atualizado && <small className="muted bloco">Sienge: {dataHora(o.atualizado)}</small>}
+                {o.foraOrcamento > 0 && <small className="neg bloco">{o.foraOrcamento} {o.foraOrcamento === 1 ? 'insumo' : 'insumos'} fora do orçamento</small>}
+              </> },
               ...colunasCusto<CustoObra>(),
             ]} />
           </Card>
@@ -231,9 +245,10 @@ export default function CustosObraPage() {
 
       <p className="muted">
         Fonte: Insumos da Obra do Sienge (bulk-data building/resources), a mesma regra do Relatório de Apropriações de Insumos.
-        Orçado = itens do orçamento (sem BDI e sem encargos sociais) · Pendente = saldos de pedidos de compra e de contratos (demanda já
-        comprometida) · Atendido = notas fiscais de compra e medições (custo realizado, acumulado) · No período = atendido com data dentro do
-        filtro · Saldo = orçado − atendido − pendente (negativo: passou do orçamento).
+        Quando o insumo não traz item de orçamento, o orçado da obra vem da planilha (bulk-data building-cost-estimation-items) e o insumo
+        aparece como compra fora do orçamento. Orçado = itens do orçamento, sem BDI e sem encargos sociais · Pendente = saldos de pedidos de
+        compra e de contratos · Atendido = notas fiscais de compra e medições · No período = atendido com data dentro do filtro ·
+        Saldo = orçado − atendido − pendente (negativo: passou do orçamento).
       </p>
     </>
   );

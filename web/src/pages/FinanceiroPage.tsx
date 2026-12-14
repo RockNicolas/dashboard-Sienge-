@@ -18,7 +18,7 @@ export default function FinanceiroPage() {
     resultado: t.resultado + o.resultado, pago: t.pago + o.pago, recebido: t.recebido + o.recebido,
   }), {
     obraId: '*', obra: 'Total', aPagar: 0, pagarAberto: 0, pagarVencido: 0, pago: 0,
-    aReceber: 0, receberAberto: 0, receberVencido: 0, recebido: 0, entradas: 0, saidas: 0, resultado: 0,
+    aReceber: 0, receberAberto: 0, receberVencido: 0, recebido: 0, entradas: 0, saidas: 0, resultado: 0, pagarPrevisto: 0, receberPrevisto: 0,
   });
 
   return (

@@ -64,8 +64,8 @@ export default function ResultadoObraPage() {
         {!d.mock && (d.atualizado ? ` · financeiro sincronizado ${dataHora(d.atualizado)}` : ' · financeiro ainda não sincronizado')}
       </p>
       <Kpis>
-        <Kpi titulo="Receitas" valor={brl(r.aReceber)} sub="contas a receber no período" />
-        <Kpi titulo="Despesas" valor={brl(r.aPagar)} sub="contas a pagar no período" />
+        <Kpi titulo="Receitas" valor={brl(r.aReceber)} sub={r.receberPrevisto ? `contas a receber · fora ${brl(r.receberPrevisto)} em previsões` : 'contas a receber no período'} />
+        <Kpi titulo="Despesas" valor={brl(r.aPagar)} sub={r.pagarPrevisto ? `contas a pagar · fora ${brl(r.pagarPrevisto)} em previsões` : 'contas a pagar no período'} />
         <Kpi titulo="Resultado" valor={valorCor(previsto, r.aReceber)} sub={`margem ${margem(previsto, r.aReceber)}`} status={statusMargem(previsto, r.aReceber)} />
         <Kpi titulo="Recebido" valor={brl(r.recebido)} sub={`já baixado · ${brl(r.receberVencido)} vencido`}
           status={statusVencido(r.receberVencido, r.aReceber, 'a receber')} />

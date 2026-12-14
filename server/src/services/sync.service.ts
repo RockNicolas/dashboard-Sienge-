@@ -6,11 +6,13 @@ import { SincronizacaoModel } from '../models/SincronizacaoModel';
 import { ConfigService } from './config.service';
 import { MockService } from './mock.service';
 import { SiengeService } from './sienge.service';
+import { INTERVALO_INSUMOS_MS } from './custos-obra.service';
 import { BULK_POR_SYNC, FinanceiroService, janelaFinanceira } from './financeiro.service';
 import { FinanceiroModel } from '../models/FinanceiroModel';
+import { ObraInsumosModel } from '../models/ObraInsumosModel';
 import { QuotaService } from './quota.service';
 import { janelaSync, SyncConfigService } from './sync-config.service';
-import type { Dados, DadosFinanceiros } from '../types';
+import type { Dados, DadosFinanceiros, Sincronias } from '../types';
 
 const diaLocal = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dataBR = (iso: string) => iso.split('-').reverse().join('/');
@@ -29,7 +31,26 @@ let finAviso: string | null = null;
 export interface Resultado { dados: Dados; aviso: string | null }
 export interface ResultadoFinanceiro { dados: DadosFinanceiros; aviso: string | null; atualizado: string | null }
 
+const velho = (em: string | null, ms: number, agora: number) => !em || agora - Date.parse(em) > ms;
+
 export const SyncService = {
+  /** Quando cada módulo foi buscado e se já passou do intervalo (compras 15 min, insumos 12 h, financeiro conforme a cota bulk). */
+  situacao(agora = Date.now()): Sincronias {
+    const compras = SincronizacaoModel.ultima()?.em ?? null;
+    const financeiro = FinanceiroModel.ultima();
+    const escolhidas = SyncConfigService.obter()?.obras;
+    const ems = [...ObraInsumosModel.atualizacoes().entries()]
+      .filter(([id]) => !escolhidas || escolhidas.includes(id)).map(([, em]) => em).sort();
+    const insumos = ems.at(-1) ?? null;
+    const limiteBulk = QuotaService.info().bulkLimite * PARTE_BULK_FINANCEIRO;
+    const intervaloFin = Math.max(env.cacheMs, limiteBulk ? (24 * 3600_000 * BULK_POR_SYNC) / limiteBulk : INTERVALO_INSUMOS_MS);
+    return {
+      compras: { em: compras, velho: velho(compras, env.cacheMs, agora) },
+      insumos: { em: insumos, velho: velho(insumos, INTERVALO_INSUMOS_MS, agora) },
+      financeiro: { em: financeiro, velho: velho(financeiro, intervaloFin, agora) },
+    };
+  },
+
   /** Força nova busca no Sienge na próxima consulta (ex.: depois de mudar as credenciais). */
   invalidar(): void {
     sincronizado.clear();

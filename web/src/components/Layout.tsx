@@ -6,11 +6,11 @@ import ExportarDialog from './ExportarDialog';
 import { dataBR, dataHora } from '../lib/format';
 import { atalhoDe, atalhosPeriodo } from '../lib/periodo';
 import { aplicarTema, escuro, lerTema, type Tema } from '../lib/tema';
-import { LegendaCores } from './Status';
 import { MENU, OUTRAS_TELAS } from '../routes';
 
 const ICONES: Record<string, string> = {
   home: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
+  lupa: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
   compare: 'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',
   box: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v9',
   truck: 'M1 6h13v10H1zM14 9h4l3 3v4h-7M6 19.5a1.5 1.5 0 1 0 .01 0M18 19.5a1.5 1.5 0 1 0 .01 0',
@@ -56,6 +56,8 @@ function Topo() {
     const p = atalhos.find(x => x.id === id);
     if (p) { const n = { ...f, from: p.from, to: p.to }; setF(n); aplicar(n); }
   };
+  const nEscopo = dados?.escopoObras?.length ?? 0;
+  const rotuloTodas = nEscopo === 1 ? '1 obra sincronizada' : nEscopo > 1 ? `${nEscopo} obras sincronizadas` : 'Todas as obras';
   const obraNome = dados?.obrasDisponiveis.find(o => o.id === filtros.obra)?.nome;
   const [exportar, setExportar] = useState(false);
   // Comparativos escolhe o período no próprio seletor (semanal/mensal/anual): ali só a obra vale
@@ -65,20 +67,35 @@ function Topo() {
 
   return (
     <header className="top">
-      <div>
-        <h1>{titulo}</h1>
-        <span className="muted status">
-          <i className={`dot ${dados?.mock ? 'demo' : ''}`} />
-          {carregando ? 'Atualizando…' : dados && `${dados.mock ? 'Dados de demonstração · ' : ''}atualizado ${dataHora(dados.atualizado)}`}
-        </span>
-        {/* no PDF a barra de filtros some: o período e a obra vão no cabeçalho */}
-        {dados && (
-          <span className="muted so-impressao">
-            {usaPeriodo && <>Período: {dataBR(filtros.from || dados.de)} a {dataBR(filtros.to || dados.ate)} · </>}Obra: {obraNome ?? 'todas as obras'}
+      <div className="top-linha">
+        <div className="top-titulo">
+          <h1>{titulo}</h1>
+          <span className="muted status">
+            <i className={`dot ${dados?.mock ? 'demo' : ''}`} />
+            {carregando ? 'Atualizando…' : dados && `${dados.mock ? 'Dados de demonstração · ' : ''}atualizado ${dataHora(dados.atualizado)}`}
           </span>
-        )}
+          {/* no PDF a barra de filtros some: o período e a obra vão no cabeçalho */}
+          {dados && (
+            <span className="muted so-impressao">
+              {usaPeriodo && <>Período: {dataBR(filtros.from || dados.de)} a {dataBR(filtros.to || dados.ate)} · </>}Obra: {obraNome ?? rotuloTodas}
+            </span>
+          )}
+        </div>
+        <div className="top-acoes">
+          <button className="sec" onClick={atualizar} title="Busca de novo no Sienge: compras, insumos da obra e financeiro">↻ Sienge</button>
+          <button className="exportar" onClick={() => setExportar(true)} title="Exportar relatório em PDF ou Excel">
+            <Icone nome="download" />Exportar
+          </button>
+          {dados?.quota.conectado && <PilulaCota q={dados.quota} />}
+        </div>
       </div>
       <div className="filtros">
+        <label className="f-obra">Obra
+          <select value={f.obra} onChange={e => escolherObra(e.target.value)} title={obraNome ?? rotuloTodas}>
+            <option value="">{rotuloTodas}</option>
+            {dados?.obrasDisponiveis.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}
+          </select>
+        </label>
         {usaPeriodo && <>
           <label className="f-periodo">Período
             <select value={atalho} onChange={e => escolherAtalho(e.target.value)}>
@@ -88,26 +105,36 @@ function Topo() {
           </label>
           <label>De <input type="date" value={f.from || dados?.de || ''} onChange={e => setF({ ...f, from: e.target.value })} /></label>
           <label>Até <input type="date" value={f.to || dados?.ate || ''} onChange={e => setF({ ...f, to: e.target.value })} /></label>
+          {periodoMudou && <button onClick={() => aplicar(f)} title="Aplicar o novo período">Aplicar datas</button>}
         </>}
-        <label className="f-obra">Obra
-          <select value={f.obra} onChange={e => escolherObra(e.target.value)}>
-            <option value="">Todas as obras</option>
-            {dados?.obrasDisponiveis.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}
-          </select>
-        </label>
-        {usaPeriodo && (
-          <button onClick={() => aplicar(f)} disabled={!periodoMudou} title={periodoMudou ? 'Aplicar o novo período' : 'Mude as datas para aplicar um novo período'}>
-            Aplicar
-          </button>
-        )}
-        <button className="sec" onClick={atualizar} title="Recarrega do Sienge">↻ Sienge</button>
-        <button className="exportar" onClick={() => setExportar(true)} title="Exportar relatório em PDF ou Excel">
-          <Icone nome="download" />Exportar
-        </button>
-        {dados?.quota.conectado && <PilulaCota q={dados.quota} />}
       </div>
       <ExportarDialog aberto={exportar} fechar={() => setExportar(false)} />
     </header>
+  );
+}
+
+const curto = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+/** Cota do dia e a última busca de cada módulo, no vão do menu. */
+function PainelLateral() {
+  const { dados } = useDashboard();
+  if (!dados || dados.mock) return null;
+  const itens = [
+    { nome: 'Compras', s: dados.sincronias.compras },
+    { nome: 'Insumos', s: dados.sincronias.insumos },
+    { nome: 'Financeiro', s: dados.sincronias.financeiro },
+  ];
+  return (
+    <div className="side-status">
+      {dados.quota.conectado && <PilulaCota q={dados.quota} />}
+      <ul className="side-sync">
+        {itens.map(i => (
+          <li key={i.nome} className={i.s.velho ? 'velho' : ''} title={i.s.velho ? `${i.nome}: passou do intervalo de atualização. Use ↻ Sienge.` : `${i.nome}: dentro do intervalo`}>
+            <span>{i.nome}</span><b>{i.s.em ? curto(i.s.em) : 'ainda não'}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -156,8 +183,10 @@ function Conteudo() {
             </Fragment>
           ))}
         </nav>
+        <PainelLateral />
         <div className="side-foot">
           <div className="user"><span className="avatar">{dados?.usuario?.[0] ?? '?'}</span><span>{dados?.usuario}</span></div>
+          <button onClick={() => nav('/origem-dados')} title="De onde vem cada informação no Sienge"><span>ⓘ</span> <span className="txt">Origem dos dados</span></button>
           <button onClick={() => nav('/configuracoes')} title="Configurações (conexão com o Sienge)"><span>⚙</span> <span className="txt">Configurações</span></button>
           <button onClick={alternar} title="Alternar tema"><span>{escuro(tema) ? '☀' : '☾'}</span> <span className="txt">{escuro(tema) ? 'Tema claro' : 'Tema escuro'}</span></button>
           <button onClick={sair} title="Sair"><span>⎋</span> <span className="txt">Sair</span></button>
@@ -167,7 +196,6 @@ function Conteudo() {
         <Topo />
         <main key={`${tema}-${escuro(tema)}`}>
           {erro && <div className="erro">Erro: {erro}</div>}
-          {dados && !pathname.startsWith('/configuracoes') && <LegendaCores />}
           {!erro && dados?.aviso && <div className="aviso-sync">{dados.aviso}</div>}
           {dados ? <Outlet /> : !erro && <p className="muted">Carregando…</p>}
         </main>

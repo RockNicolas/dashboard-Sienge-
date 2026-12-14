@@ -2,7 +2,7 @@
 // Orçado (itens do orçamento) × pendente (saldos de pedidos e contratos) × atendido (NFs de compra e medições),
 // abertos por tipo de insumo, por serviço (item do orçamento na EDT) e por insumo.
 import type {
-  ApropriacaoInsumo, CustoCategoria, CustoInsumo, CustoObra, CustoServico, Filtros, InsumoObra, TotaisCusto,
+  ApropriacaoInsumo, CustoCategoria, CustoInsumo, CustoObra, CustoServico, Filtros, InsumoObra, ItemPlanilha, TotaisCusto,
 } from '../types';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -36,8 +36,46 @@ function agrupar<T>(l: T[], k: (x: T) => string): Map<string, T[]> {
   return m;
 }
 
+/** Quando o insumo não trouxe item de orçamento, o orçado da obra sai da planilha (uma vez por item). */
+function comPlanilha(obra: CustoObra, planilha: ItemPlanilha[]): CustoObra {
+  if (obra.orcado > 0 || !planilha.length) return obra;
+  const orcado = r2(soma(planilha, p => p.valor));
+  const porEdt = new Map<string, { servico: string; valor: number }>();
+  for (const p of planilha) {
+    const k = p.edt || p.servico || 'sem-item';
+    const x = porEdt.get(k) ?? { servico: p.servico, valor: 0 };
+    x.valor += p.valor;
+    if (!x.servico && p.servico) x.servico = p.servico;
+    porEdt.set(k, x);
+  }
+  const servicos = obra.servicos.map(s => ({ ...s }));
+  for (const [edt, x] of porEdt) {
+    const s = servicos.find(i => i.edt === edt);
+    if (s) s.orcado = r2(s.orcado + x.valor);
+    else servicos.push({ edt, servico: x.servico || edt, orcado: r2(x.valor), pendente: 0, atendido: 0, atendidoPeriodo: 0, saldo: r2(x.valor) });
+  }
+  for (const s of servicos) s.saldo = r2(s.orcado - s.atendido - s.pendente);
+
+  const porCat = new Map<string, number>();
+  for (const p of planilha) for (const c of p.categorias) porCat.set(c.categoria, (porCat.get(c.categoria) ?? 0) + c.valor);
+  const categorias = obra.categorias.map(c => ({ ...c }));
+  if (porCat.size) {
+    for (const [categoria, valor] of porCat) {
+      const c = categorias.find(i => i.categoria === categoria);
+      if (c) c.orcado = r2(c.orcado + valor);
+      else categorias.push({ categoria, nome: nomeCategoria(categoria), orcado: r2(valor), pendente: 0, atendido: 0, atendidoPeriodo: 0, saldo: r2(valor) });
+    }
+    for (const c of categorias) c.saldo = r2(c.orcado - c.atendido - c.pendente);
+  }
+  return {
+    ...obra, orcado, saldo: r2(orcado - obra.atendido - obra.pendente), orcamentoDaPlanilha: true,
+    servicos: servicos.sort((a, b) => peso(b) - peso(a) || a.edt.localeCompare(b.edt)),
+    categorias: categorias.sort((a, b) => peso(b) - peso(a)),
+  };
+}
+
 export const CustosObraAnalytics = {
-  custos(insumos: InsumoObra[], { from, to }: Filtros, atualizados = new Map<string, string>()): CustoObra[] {
+  custos(insumos: InsumoObra[], { from, to }: Filtros, atualizados = new Map<string, string>(), planilhas = new Map<string, ItemPlanilha[]>()): CustoObra[] {
     const noPeriodo = (a: ApropriacaoInsumo) => a.data >= from && a.data <= to;
     const somar = (acc: Acumulado, i: InsumoObra) => {
       acc.orcado += soma(i.orcamento, o => o.valor);
@@ -79,14 +117,18 @@ export const CustosObraAnalytics = {
         qtdPendente: r2(soma(g, i => soma(i.pendentes, a => a.qtd))),
         qtdAtendida: r2(soma(g, i => soma(i.atendidas, a => a.qtd))),
         ...fechar(g.reduce(somar, zero())),
+        foraOrcamento: g.every(i => !i.orcamento.length) && g.some(i => i.pendentes.length || i.atendidas.length),
       })).sort((a, b) => peso(b) - peso(a));
 
-      return {
+      const obra: CustoObra = {
         obraId, obra: l[0].obra || `Obra ${obraId}`,
         ...fechar(l.reduce(somar, zero())),
         categorias, servicos: listaServicos, insumos: listaInsumos,
         atualizado: atualizados.get(obraId) ?? null,
+        orcamentoDaPlanilha: false,
+        foraOrcamento: listaInsumos.filter(i => i.foraOrcamento).length,
       };
+      return comPlanilha(obra, planilhas.get(obraId) ?? []);
     }).sort((a, b) => peso(b) - peso(a));
   },
 };

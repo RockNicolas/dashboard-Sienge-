@@ -165,3 +165,21 @@ test('título a receber 277 (CAU): campos do cadastro do Sienge', () => {
   assert.equal(t.origem, 'Medições');
   assert.match(t.observacao, /^Caução referente à medição/);
 });
+
+// título 13845 (CRH ADTO JAN.ADM.): só 60,8% apropriado a obras; os 39,2% do ADM central são só centro de custo
+test('rateio por obra incompleto: o resto entra pelo centro de custo que não é obra', () => {
+  const p = normalizarContaPagar({
+    ...parcelaPagar, billId: 13845,
+    buildingsCosts: [{ buildingId: 9010, buildingName: 'ALMOXARIFADO CENTRAL', rate: 54.269355978673 }, { buildingId: 10000, buildingName: 'ITAREMA - ADMINISTRAÇÃO CENTRAL', rate: 6.525920362414 }],
+    paymentsCategories: [
+      { costCenterId: 10000, costCenterName: 'ITAREMA - ADMINISTRAÇÃO CENTRAL', financialCategoryId: '2030101', financialCategoryName: 'Salários', financialCategoryRate: 6.525920362414 },
+      { costCenterId: 9000, costCenterName: 'ADM CENTRAL - MONTE CRISTO', financialCategoryId: '2030101', financialCategoryName: 'Salários', financialCategoryRate: 39.204723658913 },
+      { costCenterId: 9010, costCenterName: 'ALMOXARIFADO CENTRAL', financialCategoryId: '2030101', financialCategoryName: 'Salários', financialCategoryRate: 54.269355978673 },
+    ],
+  }, HOJE);
+  assert.deepEqual(p.obras.map(o => o.id), ['9010', '10000', '9000']);
+  assert.equal(Math.round(p.obras.reduce((s, o) => s + o.pct, 0) * 1000) / 1000, 100);
+  // sem centro de custo que feche a conta: o resto vira "Sem obra"
+  const q = normalizarContaPagar({ ...parcelaPagar, buildingsCosts: [{ buildingId: 7, buildingName: 'Obra X', rate: 70 }], paymentsCategories: [] }, HOJE);
+  assert.deepEqual(q.obras.at(-1), { id: '', nome: 'Sem obra', pct: 30 });
+});

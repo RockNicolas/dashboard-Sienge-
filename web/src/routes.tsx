@@ -7,7 +7,9 @@ import FornecedoresPage from './pages/FornecedoresPage';
 import CustosObraPage from './pages/CustosObraPage';
 import ResultadoObraPage from './pages/ResultadoObraPage';
 import ComparativosPage from './pages/ComparativosPage';
+import AnaliseObraPage from './pages/AnaliseObraPage';
 import ConfigPage from './pages/ConfigPage';
+import OrigemPage from './pages/OrigemPage';
 import ErroPage from './pages/ErroPage';
 // Telas ocultas por enquanto (foco em Visão geral + Suprimentos). Para voltar com uma delas,
 // descomente o import, o item do MENU e a rota correspondente.
@@ -27,6 +29,7 @@ import ErroPage from './pages/ErroPage';
 // Configurações fica no rodapé do menu (não é um módulo).
 export const MENU: { to: string; label: string; icone: string; end?: boolean; secao?: string }[] = [
   { to: '/', label: 'Visão geral', icone: 'home', end: true },
+  { to: '/analise-obra', label: 'Análise da obra', icone: 'lupa' },
   { to: '/comparativos', label: 'Comparativos', icone: 'compare' },
   { to: '/compras', label: 'Histórico de compras', icone: 'clock', secao: 'Suprimentos' },
   { to: '/fornecedores', label: 'Fornecedores', icone: 'truck' },
@@ -46,7 +49,7 @@ export const MENU: { to: string; label: string; icone: string; end?: boolean; se
 ];
 
 /** Títulos das telas que não estão no menu lateral. */
-export const OUTRAS_TELAS: Record<string, string> = { '/configuracoes': 'Configurações' };
+export const OUTRAS_TELAS: Record<string, string> = { '/configuracoes': 'Configurações', '/origem-dados': 'Origem dos dados' };
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <ErroPage /> },
@@ -56,12 +59,14 @@ export const router = createBrowserRouter([
     errorElement: <ErroPage />,
     children: [
       { index: true, element: <GeralPage /> },
+      { path: 'analise-obra', element: <AnaliseObraPage /> },
       { path: 'comparativos', element: <ComparativosPage /> },
       { path: 'compras', element: <ComprasPage /> },
       { path: 'fornecedores', element: <FornecedoresPage /> },
       { path: 'custos-obra', element: <CustosObraPage /> },
       { path: 'resultado-obra', element: <ResultadoObraPage /> },
       { path: 'configuracoes', element: <ConfigPage /> },
+      { path: 'origem-dados', element: <OrigemPage /> },
       // { path: 'comprado-consumido', element: <UsoPage /> },
       // { path: 'material', element: <MaterialPage /> },
       // { path: 'obras', element: <ObrasPage /> },

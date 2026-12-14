@@ -3,12 +3,12 @@ import { COR, PALETA } from './format';
 
 export type Tema = 'auto' | 'light' | 'dark';
 
-// Paleta de categorias (ordem fixa, passos próprios para claro/escuro): começa no cinza e evita as cores de status
-const CLARO = ['#4f46e5', '#0891b2', '#9333ea', '#0284c7', '#c026d3', '#6366f1', '#7c3aed', '#0e7490'];
-const ESCURO = ['#818cf8', '#22d3ee', '#c084fc', '#38bdf8', '#e879f9', '#a5b4fc', '#a78bfa', '#67e8f9'];
+// Paleta de categorias (ordem fixa, passos próprios para claro/escuro): vermelho do Sienge, sem as cores de status
+const CLARO = ['#c50038', '#92002b', '#e15a78', '#7a1028', '#f08aa0', '#a31840', '#ffd0da', '#5c1020'];
+const ESCURO = ['#ff8aa3', '#e15a78', '#ffc2d0', '#c50038', '#f08aa0', '#92002b', '#ffd6df', '#d24a68'];
 // cores com significado nos gráficos (mesmas dos selos dos cards)
-const COR_CLARO = { principal: '#4f46e5', secundaria: '#9333ea', terciaria: '#0284c7', referencia: '#c7d2fe', neutro: '#64748b', neutroMedio: '#94a3b8', neutroClaro: '#cbd5e1', bom: '#16a34a', melhorar: '#eab308', atencao: '#ea580c', ruim: '#dc2626' };
-const COR_ESCURO = { principal: '#818cf8', secundaria: '#c084fc', terciaria: '#38bdf8', referencia: '#3730a3', neutro: '#94a3b8', neutroMedio: '#64748b', neutroClaro: '#475569', bom: '#3ecf9a', melhorar: '#facc15', atencao: '#fb923c', ruim: '#ff7b76' };
+const COR_CLARO = { principal: '#c50038', secundaria: '#92002b', terciaria: '#e15a78', referencia: '#f8d5dc', neutro: '#6b6b6b', neutroMedio: '#9a9a9a', neutroClaro: '#e4e4e4', bom: '#16a34a', melhorar: '#eab308', atencao: '#ea580c', ruim: '#c84545' };
+const COR_ESCURO = { principal: '#ff8aa3', secundaria: '#e15a78', terciaria: '#ffc2d0', referencia: '#3a1820', neutro: '#a7adbe', neutroMedio: '#6e768c', neutroClaro: '#3a4158', bom: '#3ecf9a', melhorar: '#facc15', atencao: '#fb923c', ruim: '#ff7b76' };
 
 export function lerTema(): Tema {
   try {

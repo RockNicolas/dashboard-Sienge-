@@ -22,6 +22,17 @@ export const PedidoItensModel = {
     return new Set(pedidos.filter(p => q.get(p)));
   },
 
+  /** Quando os itens de cada pedido foram baixados: pedido alterado no Sienge depois disso é baixado de novo. */
+  baixadosEm(pedidos: string[]): Map<string, string> {
+    const q = db.prepare('SELECT em FROM pedido_itens WHERE pedido = ?');
+    const out = new Map<string, string>();
+    for (const p of pedidos) {
+      const r = q.get(p) as { em: string } | undefined;
+      if (r) out.set(p, r.em);
+    }
+    return out;
+  },
+
   limpar(): void {
     db.exec('DELETE FROM pedido_itens');
   },

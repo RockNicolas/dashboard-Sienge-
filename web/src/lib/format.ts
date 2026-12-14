@@ -15,17 +15,17 @@ export const pct = (n: number) => num(n) + '%';
 export const dataHora = (s: string) => new Date(s).toLocaleString('pt-BR');
 
 // Preenchidas por aplicarTema() (lib/tema.ts) conforme claro/escuro.
-/** Cores de categoria (diferenciar séries/fatias): vivas, mas sem verde, amarelo, laranja e vermelho, que são de status. */
-export const PALETA: string[] = ['#4f46e5', '#0891b2', '#9333ea', '#0284c7', '#c026d3', '#6366f1', '#7c3aed', '#0e7490'];
+/** Cores de categoria (diferenciar séries/fatias): vermelho do Sienge, sem o verde, o amarelo e o laranja de status. */
+export const PALETA: string[] = ['#c50038', '#92002b', '#e15a78', '#7a1028', '#f08aa0', '#a31840', '#ffd0da', '#5c1020'];
 /**
  * Cores dos gráficos. Status (bom, melhorar, atencao, ruim) = as mesmas dos cards (lib/status.ts).
- * Séries sem bom/ruim: principal (anil), secundaria (roxo), terciaria (azul-céu), referencia (anil claro: orçado, ano anterior).
+ * Séries sem bom/ruim: principal (vermelho Sienge), secundaria (vinho), terciaria (rosa), referencia (blush: orçado, ano anterior).
  * neutro: só linhas de referência (média).
  */
 export const COR = {
-  principal: '#4f46e5', secundaria: '#9333ea', terciaria: '#0284c7', referencia: '#c7d2fe',
-  neutro: '#64748b', neutroMedio: '#94a3b8', neutroClaro: '#cbd5e1',
-  bom: '#16a34a', melhorar: '#eab308', atencao: '#ea580c', ruim: '#dc2626',
+  principal: '#c50038', secundaria: '#92002b', terciaria: '#e15a78', referencia: '#f8d5dc',
+  neutro: '#6b6b6b', neutroMedio: '#9a9a9a', neutroClaro: '#e4e4e4',
+  bom: '#16a34a', melhorar: '#eab308', atencao: '#ea580c', ruim: '#c84545',
 };
 /** Cor do gráfico para um status; sem status, a cor da série (padrão: principal). */
 export const corStatus = (s: { nivel: 'bom' | 'melhorar' | 'atencao' | 'ruim' } | null | undefined, semStatus = COR.principal) => (s ? COR[s.nivel] : semStatus);

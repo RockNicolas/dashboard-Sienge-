@@ -25,6 +25,7 @@ function Identificacao({ f }: { f: RankingFornecedor }) {
           {c.fantasia && c.fantasia !== c.nome && <small className="muted bloco">{c.fantasia}</small>}
           <small className="muted bloco">{[c.cnpj && `CNPJ/CPF ${c.cnpj}`, c.cidade].filter(Boolean).join(' · ') || `código ${f.fornecedorId}`}</small>
           {(c.telefone || c.email) && <small className="muted bloco">{[c.telefone, c.email].filter(Boolean).join(' · ')}</small>}
+          {f.ids.length > 1 && <small className="bloco">une {f.ids.length} cadastros do Sienge ({f.ids.join(', ')})</small>}
           {!c.ativo && <small className="neg bloco">credor inativo no Sienge</small>}
         </>
       ) : <small className="muted bloco">código {f.fornecedorId} · cadastro ainda não buscado</small>}
@@ -45,7 +46,7 @@ export default function FornecedoresPage() {
     const t = paraBusca(busca.trim());
     const base = (d?.fornecedores ?? []).map((f, i) => ({ ...f, posicao: i + 1 }));
     const ordenada = ordem === 'valor' ? base : [...base].sort((a, b) => b.pedidos - a.pedidos || b.valor - a.valor);
-    return ordenada.filter(f => !t || [f.fornecedor, f.cadastro?.fantasia ?? '', f.cadastro?.cnpj ?? '', f.cadastro?.cidade ?? '', f.fornecedorId]
+    return ordenada.filter(f => !t || [f.fornecedor, f.cadastro?.fantasia ?? '', f.cadastro?.cnpj ?? '', f.cadastro?.cidade ?? '', f.ids.join(' ')]
       .some(v => paraBusca(v).includes(t)));
   }, [d, ordem, busca]);
 
@@ -58,7 +59,7 @@ export default function FornecedoresPage() {
   const semCadastro = todos.filter(f => !f.cadastro).length;
   const grafico = (ordem === 'valor' ? todos : [...todos].sort((a, b) => b.pedidos - a.pedidos)).slice(0, 15);
   const entrega = grafico.map(f => statusAtraso(f.atrasados, f.pedidos));
-  const fornecedor = aberto ? todos.find(f => f.fornecedorId === aberto) : undefined;
+  const fornecedor = aberto ? todos.find(f => f.ids.includes(aberto)) : undefined;
   const posicao = fornecedor ? todos.indexOf(fornecedor) + 1 : 0;
 
   return (
@@ -162,7 +163,7 @@ export default function FornecedoresPage() {
           + `${fornecedor.cadastro?.cnpj ? ` · CNPJ/CPF ${fornecedor.cadastro.cnpj}` : ''}`}>
         {fornecedor && (
           <FornecedorDetalhe key={fornecedor.fornecedorId} f={fornecedor} historico={d.historico}
-            compras={d.compras.filter(c => c.fornecedorId === fornecedor.fornecedorId)} cortado={d.comprasTotal > d.compras.length} />
+            compras={d.compras.filter(c => fornecedor.ids.includes(c.fornecedorId))} cortado={d.comprasTotal > d.compras.length} />
         )}
       </Modal>
     </>

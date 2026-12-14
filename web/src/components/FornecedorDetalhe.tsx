@@ -71,7 +71,7 @@ export default function FornecedorDetalhe({ f, compras, historico, cortado }: {
               <div><dt>Cidade</dt><dd>{c.cidade || '—'}</dd></div>
               <div><dt>Telefone</dt><dd>{c.telefone || '—'}</dd></div>
               <div><dt>E-mail</dt><dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '—'}</dd></div>
-              <div><dt>Código no Sienge</dt><dd>{f.fornecedorId}</dd></div>
+              <div><dt>Código no Sienge</dt><dd>{f.ids.join(', ')}</dd></div>
               <div><dt>Situação</dt><dd>{c.ativo ? 'Ativo' : <span className="neg">Inativo</span>}</dd></div>
             </dl>
           ) : <p className="muted">Código {f.fornecedorId}: o cadastro deste credor ainda não veio do Sienge (vem nas próximas sincronizações).</p>}

@@ -6,7 +6,8 @@ import { DadosModel } from '../models/DadosModel';
 import { cobertura } from './ComparativoController';
 import { ConfigService } from '../services/config.service';
 import { QuotaService } from '../services/quota.service';
-import { SyncConfigService } from '../services/sync-config.service';
+import { CustosObraService } from '../services/custos-obra.service';
+import { escopoObras, SyncConfigService } from '../services/sync-config.service';
 import { SyncService } from '../services/sync.service';
 import type { DashboardResponse } from '../types';
 
@@ -20,13 +21,28 @@ export const DashboardController = {
     const janela = ConfigService.mock() ? null : SyncConfigService.janela(hoje);
     const to = param(req.query.to) ?? janela?.ate ?? iso(hoje);
     const from = param(req.query.from) ?? janela?.de ?? iso(new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1));
-    const { dados, aviso } = await SyncService.obterDados(from, to, req.query.forcar === '1');
-    // com obras escolhidas, o filtro de obra do topo mostra só elas
-    const escolhidas = janela ? SyncConfigService.obter()?.obras : null;
+    const forcar = req.query.forcar === '1';
+    const { dados, aviso: avisoCompras } = await SyncService.obterDados(from, to, forcar);
+    // com obras escolhidas, o filtro de obra do topo mostra só elas; "todas" no resultado é esse conjunto
+    const obraId = param(req.query.obra);
+    const escolhidas = janela ? SyncConfigService.obter()?.obras ?? null : null;
+    const obrasIds = ConfigService.mock() ? undefined : escopoObras(obraId);
+    // ↻ Sienge: compras já foram forçadas; insumos e financeiro vão juntos (não só quando a tela deles está aberta)
+    const extras: (string | null)[] = [];
+    if (forcar && !ConfigService.mock() && ConfigService.completa()) {
+      const [fin, custos] = await Promise.all([
+        SyncService.obterFinanceiro(from, to, true).catch(e => ({ aviso: (e as Error).message })),
+        CustosObraService.obter({ from, to }, true).catch(e => ({ aviso: (e as Error).message })),
+      ]);
+      extras.push(fin.aviso, custos.aviso);
+    }
+    const aviso = [avisoCompras, ...extras].filter(Boolean).join(' ') || null;
     // período anterior de mesmo tamanho, só do que já está salvo (setas ▲▼ dos cards)
     const ant = ComparativoService.periodoAnterior(from, to);
     const mock = ConfigService.mock();
-    const anterior = ComparativoService.resumoAnterior(mock ? dados : DadosModel.ler(ant.de, ant.ate), ant, param(req.query.obra), cobertura().compras);
+    const anterior = ComparativoService.resumoAnterior(
+      mock ? dados : DadosModel.ler(ant.de, ant.ate), ant, obraId, cobertura().compras, obrasIds,
+    );
 
     const body: DashboardResponse = {
       mock: ConfigService.mock(),
@@ -36,9 +52,13 @@ export const DashboardController = {
       usuario: req.usuario ?? '',
       atualizado: SincronizacaoModel.ultima()?.em ?? new Date().toISOString(),
       obrasDisponiveis: escolhidas ? dados.obras.filter(o => escolhidas.includes(o.id)) : dados.obras,
+      escopoObras: escolhidas,
+      sincronias: mock
+        ? { compras: { em: null, velho: false }, insumos: { em: null, velho: false }, financeiro: { em: null, velho: false } }
+        : SyncService.situacao(),
       quota: QuotaService.info(),
       anterior,
-      ...AnalyticsService.dashboard(dados, { from, to, obraId: param(req.query.obra) }),
+      ...AnalyticsService.dashboard(dados, { from, to, obraId, obrasIds }),
     };
     res.json(body);
   },

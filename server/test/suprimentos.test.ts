@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizarCredor, normalizarItemCompra, pedidoValido } from '../src/services/sienge.service';
-import { normalizarInsumoObra } from '../src/services/custos-obra.service';
+import { normalizarInsumoObra, normalizarPlanilha } from '../src/services/custos-obra.service';
 import { CustosObraAnalytics } from '../src/services/custos-obra-analytics.service';
 
 // PurchaseOrder (exemplos da spec purchase-orders-v1)
@@ -94,6 +94,30 @@ test('custo da obra: orçado × pendente × atendido, por tipo, serviço e insum
   assert.deepEqual([cimento.qtdOrcada, cimento.qtdPendente, cimento.qtdAtendida], [560.32, 10, 50]);
   // código do insumo (id) e código auxiliar (resourceCode) seguem para a tela e o Excel
   assert.deepEqual([cimento.insumoId, cimento.codigo], ['1', 'MA001']);
+});
+
+test('insumo sem item de orçamento usa a planilha e fica marcado como fora do orçamento', () => {
+  const i = insumo({
+    buildingCostEstimationItems: [],
+    buildingAppropriations: { pending: [], attended: [{ documentLabel: 'NF/9', date: '2026-05-01', costEstimationItemReference: '01.001', costEstimationItemDescription: 'CIMENTO', value: 300 }] },
+  });
+  const planilha = [{ edt: '01.001', servico: 'CIMENTO', unidade: 'OBRA', un: 'un', qtd: 1, valor: 1000, categorias: [{ categoria: 'MATERIAL', valor: 1000 }] }];
+  const [o] = CustosObraAnalytics.custos([i], { from: '2026-01-01', to: '2026-12-31' }, new Map(), new Map([['7', planilha]]));
+  assert.equal(o.orcamentoDaPlanilha, true);
+  assert.equal(o.orcado, 1000);
+  assert.equal(o.saldo, 700);
+  assert.equal(o.foraOrcamento, 1);
+  assert.equal(o.insumos[0].foraOrcamento, true);
+  assert.equal(o.servicos.find(s => s.edt === '01.001')?.orcado, 1000);
+  assert.equal(o.categorias.find(c => c.categoria === 'MATERIAL')?.orcado, 1000);
+});
+
+test('planilha de orçamento fica só na versão mais nova', () => {
+  const itens = normalizarPlanilha([
+    { versionNumber: 1, wbsCode: '01', description: 'Velho', totalPrice: 10 },
+    { versionNumber: 2, wbsCode: '01', description: 'Novo', totalPrice: 40, pricesByCategory: [{ category: 'MATERIAL', totalPrice: 40 }] },
+  ]);
+  assert.deepEqual(itens.map(i => [i.edt, i.servico, i.valor]), [['01', 'Novo', 40]]);
 });
 
 test('apropriação sem item de orçamento entra em "Sem item de orçamento"', () => {

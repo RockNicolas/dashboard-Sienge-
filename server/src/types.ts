@@ -57,7 +57,10 @@ export interface Obra { id: string; nome: string }
 
 export interface Dados { compras: Compra[]; consumos: Consumo[]; obras: Obra[]; fornecedores?: FornecedorCadastro[] }
 
-export interface Filtros { from: string; to: string; obraId?: string }
+export interface Filtros {
+  from: string; to: string; obraId?: string;
+  obrasIds?: string[];   // sem obra específica: só estas (as escolhidas em Configurações). Ausente = sem restrição.
+}
 
 // ---------- respostas do dashboard ----------
 export interface PontoMensal { mes: string; valor: number }
@@ -85,6 +88,7 @@ export interface RankingFornecedor {
   ultimaCompra: string;           // AAAA-MM-DD
   topInsumos: { insumo: string; valor: number }[];
   cadastro: FornecedorCadastro | null;   // credor no Sienge (null enquanto não foi buscado)
+  ids: string[];         // códigos de credor unidos neste lugar do ranking (mesmo CNPJ ou mesmo nome)
 }
 
 /** Histórico de compras de um material (insumo) no período. */
@@ -192,9 +196,15 @@ export interface DashboardResponse extends DashboardData {
   usuario: string;
   atualizado: string;
   obrasDisponiveis: Obra[];
+  escopoObras: string[] | null;  // obras de "O que puxar" (null = sem restrição: "Todas as obras" é a empresa)
+  sincronias: Sincronias;
   quota: QuotaInfo;
   anterior: ResumoAnterior | null;   // mesmo tamanho de período, logo antes do filtro (setas ▲▼ da Visão geral)
 }
+
+/** Última busca de cada módulo e se já passou do intervalo em que o painel atualiza sozinho. */
+export interface SincroniaModulo { em: string | null; velho: boolean }
+export interface Sincronias { compras: SincroniaModulo; insumos: SincroniaModulo; financeiro: SincroniaModulo }
 
 /** Totais de compras do período imediatamente anterior ao filtro, para as variações dos cards. */
 export interface ResumoAnterior {
@@ -256,6 +266,68 @@ export interface ComparativoResponse {
   avisos: string[];              // ex.: período anterior não sincronizado
 }
 
+// ---------- origem dos dados no Sienge ----------
+/** Solicitação de compra (SC) que originou um item de pedido (GET /purchase-orders/{id}/items/{n}/purchase-requests). */
+export interface SolicitacaoOrigem { solicitacao: string; item: string; quantidade: number }
+
+export interface OrigemPedidoItem {
+  pedido: string; item: number;
+  solicitacoes: SolicitacaoOrigem[];   // vazio = pedido sem solicitação (feito direto)
+  buscadoEm: string;                   // quando veio do Sienge (fica guardado: a origem não muda)
+}
+
+/** SCs das linhas que estão na tela. semCota = parou de buscar para não gastar a reserva da cota do dia. */
+export interface OrigemLote { itens: OrigemPedidoItem[]; semCota: boolean }
+
+export interface ItemSolicitacao {
+  item: number;                // itemNumber
+  insumoId: string; insumo: string;   // productId, productDescription
+  detalhe: string; marca: string;
+  qtd: number; un: string;     // quantity, unitySymbol
+  precoEstimado: number;       // estimatedPrice (0 = não informado)
+  observacao: string;
+}
+
+/** Solicitação de compra (GET /purchase-requests/{id} + /purchase-requests/all/items). A API não traz o nome do solicitante nem do departamento. */
+export interface SolicitacaoCompra {
+  id: string;
+  obraId: string; obra: string;
+  departamentoId: string;      // departamentId (grafia do Sienge)
+  solicitante: string;         // requesterUser (usuário do Sienge)
+  data: string;                // requestDate
+  observacao: string;          // notes
+  situacao: string;            // status: PENDING | PARTIALLY_ATTENDED | FULLY_ATTENDED | CANCELED
+  itens: ItemSolicitacao[];
+  anexos?: AnexoSolicitacao[]; // ausente = não deu para consultar (ver avisoAnexos)
+  avisoAnexos?: string;
+  buscadoEm: string;
+}
+
+export interface AnexoSolicitacao { numero: number; nome: string; descricao: string } // attachmentNumber, name, description
+
+/** Apropriação do item da SC (buildings-appropriations). A API manda só a referência e o %; o nome sai do orçamento da obra. */
+export interface ApropriacaoSC {
+  unidadeId: string; unidade: string;   // buildingUnitId e, quando o orçamento da obra está salvo, o nome
+  referencia: string; servico: string;  // costEstimationItemReference e a descrição do item do orçamento
+  pct: number; qtd: number;             // percentage e quantidade do item × %
+}
+
+/** Entrega prevista do item da SC (delivery-requirements). */
+export interface EntregaSC { data: string; prevista: number; entregue: number; saldoCancelado: boolean }
+
+export interface DetalheItemSC { apropriacoes: ApropriacaoSC[]; entregas: EntregaSC[]; buscadoEm: string }
+
+/** Quando cada fonte foi atualizada pela última vez (null = nunca). */
+export interface FontesDados {
+  mock: boolean;
+  conectado: boolean;
+  compras: { em: string; de: string; ate: string } | null;   // pedidos de compra (período sincronizado)
+  fornecedores: string | null;   // cadastro de credores
+  custos: string | null;         // Insumos da Obra (a mais recente entre as obras)
+  financeiro: string | null;     // contas a pagar/receber e caixa
+  obrasEscolhidas: number | null; // null = todas as obras que o usuário de API enxerga
+}
+
 export interface Sincronizacao {
   id: number; em: string; de: string; ate: string;
   compras: number; consumos: number; comprado: number; consumido: number;
@@ -314,6 +386,7 @@ export interface CustoInsumo extends TotaisCusto {
   insumoId: string; insumo: string; un: string; categoria: string;   // insumoId = código do insumo (id)
   codigo: string;                                                     // código auxiliar (resourceCode)
   qtdOrcada: number; qtdPendente: number; qtdAtendida: number;
+  foraOrcamento: boolean;   // comprado/apropriado sem item de orçamento que contenha este insumo
 }
 
 export interface CustoObra extends TotaisCusto {
@@ -322,6 +395,19 @@ export interface CustoObra extends TotaisCusto {
   servicos: CustoServico[];
   insumos: CustoInsumo[];
   atualizado: string | null;   // quando os insumos desta obra vieram do Sienge
+  orcamentoDaPlanilha: boolean; // orçado veio dos itens da planilha, porque o insumo não trouxe item de orçamento
+  foraOrcamento: number;        // insumos apropriados que não estão na planilha
+}
+
+/** Item da planilha de orçamento (bulk-data building-cost-estimation-items), versão atual. */
+export interface ItemPlanilha {
+  edt: string;             // wbsCode
+  servico: string;         // description
+  unidade: string;         // buildingUnitName
+  un: string;              // unitOfMeasure
+  qtd: number;             // quantity
+  valor: number;           // totalPrice
+  categorias: { categoria: string; valor: number }[]; // pricesByCategory
 }
 
 export interface CustosObraResponse {
@@ -352,7 +438,8 @@ interface ParcelaBase {
   competencia: string;
   dataBase: string;            // data base da parcela
   indexador: string;           // ex.: "REAL"
-  valor: number;               // valor original da parcela
+  valor: number;               // valor original da parcela, sem o que foi baixado sem dinheiro (substituição, cancelamento…)
+  previsao?: boolean;          // documento de previsão financeira do Sienge (PPC, PCT, PVRH…): ainda não é conta
   desconto: number;
   impostos: number;            // impostos retidos
   saldo: number;               // em aberto
@@ -468,6 +555,7 @@ export interface PontoFinanceiro {
 
 export interface ResumoFinanceiro {
   aPagar: number; pago: number; pagarAberto: number; pagarVencido: number; parcelasPagar: number;
+  pagarPrevisto: number; receberPrevisto: number; // previsões em aberto do período, fora dos totais acima
   aReceber: number; recebido: number; receberAberto: number; receberVencido: number; parcelasReceber: number;
   entradas: number; saidas: number; resultadoCaixa: number;
   saldoBancos: number | null;            // null com filtro de obra (saldo de conta não é por obra)
@@ -478,6 +566,7 @@ export interface FinanceiroObra {
   aPagar: number; pagarAberto: number; pagarVencido: number; pago: number;
   aReceber: number; receberAberto: number; receberVencido: number; recebido: number;
   entradas: number; saidas: number; resultado: number;   // entradas − saídas
+  pagarPrevisto: number; receberPrevisto: number;        // previsões em aberto, fora de aPagar/aReceber
 }
 
 /** Despesas (contas a pagar) de uma obra abertas pelo plano financeiro: material, mão de obra, serviços… */
@@ -627,3 +716,90 @@ export interface ImportResultado {
 }
 
 export interface ImportListagem { importacoes: Importacao[]; obras: Obra[] }
+
+// ---------- análise da obra: quanto gastou, com quem, e por que uma obra gastou mais que outra ----------
+export interface ObraResumo {
+  obraId: string; obra: string;
+  comprado: number;              // pedidos de compra no período
+  participacao: number;          // % do comprado de todas as obras
+  pedidos: number; ticketMedio: number; fornecedores: number; materiais: number;
+  maiorFornecedor: string;       // '' sem compras
+  despesas: number | null;       // contas a pagar com vencimento no período (null = financeiro não sincronizado)
+  medido: number | null;         // medições faturadas ao cliente, pela competência
+  custo: number | null;          // contas a pagar pela competência
+}
+
+export interface FornecedorDaObra {
+  id: string; nome: string; valor: number; participacao: number; pedidos: number; atrasados: number;
+  principais: string[];          // materiais em que mais se gastou com ele nesta obra
+  ids: string[];                 // códigos de credor das compras dele nesta obra
+}
+
+export interface MaterialDaObra {
+  insumoId: string; insumo: string; un: string; qtd: number; valor: number; participacao: number;
+  preco: number | null;          // preço médio nesta obra (valor ÷ quantidade)
+  precoOutras: number | null;    // preço médio nas outras obras (null = nenhuma outra comprou)
+  acimaDasOutras: number | null; // (preço − preço das outras) × quantidade; negativo = pagou menos
+}
+
+export interface OrcamentoDaObra { orcado: number; atendido: number; pendente: number; saldo: number; atualizado: string | null }
+
+export interface FinanceiroDaObra {
+  despesas: number; pago: number; aberto: number; vencido: number; receitas: number; recebido: number;
+  previsto: number; // previsões de pagamento em aberto (ainda sem nota ou medição)
+  planos: { plano: string; valor: number }[]; // despesas por plano financeiro
+}
+
+/** Nota ao cliente com origem "Medições" no contas a receber. */
+export interface Medicao {
+  documento: string; cliente: string; competencia: string; vencimento: string;
+  valor: number; impostos: number;   // impostos retidos na nota
+  recebido: number; saldo: number; situacao: SituacaoParcela;
+}
+
+/** Medição faturada ao cliente × custo lançado, os dois pela competência (quando o serviço foi feito). */
+export interface MedidoCusto {
+  medido: number; custo: number; impostos: number; recebido: number; vencido: number;
+  meses: { periodo: string; medido: number; custo: number }[]; // AAAA-MM, em ordem
+  medicoes: Medicao[];
+}
+
+export interface DetalheObra extends ObraResumo {
+  medicao: MedidoCusto | null;          // null = financeiro não sincronizado
+  mensal: PontoMensal[];
+  rankingFornecedores: FornecedorDaObra[];
+  rankingMateriais: MaterialDaObra[];
+  orcamento: OrcamentoDaObra | null;    // acumulado da obra (null = Insumos da Obra ainda não buscados)
+  financeiro: FinanceiroDaObra | null;
+}
+
+/** A diferença de um material entre a obra A e a B. Comprado pelas duas: efeitoPreco + efeitoQtd = diferenca. */
+export interface MaterialDiferenca {
+  insumoId: string; insumo: string; un: string;
+  qtdA: number; qtdB: number; precoA: number | null; precoB: number | null;
+  valorA: number; valorB: number; diferenca: number;
+  efeitoPreco: number;           // (preço A − preço B) × quantidade A
+  efeitoQtd: number;             // (quantidade A − quantidade B) × preço B
+}
+
+/** Por que A comprou mais (ou menos) que B: preco + quantidade + soA + soB = total. */
+export interface DiferencaObras {
+  total: number;                 // comprado A − comprado B
+  preco: number; quantidade: number;
+  soA: number;                   // materiais que só A comprou (positivo)
+  soB: number;                   // materiais que só B comprou (negativo)
+  materiais: MaterialDiferenca[];
+  fornecedores: { id: string; nome: string; valorA: number; valorB: number; diferenca: number }[];
+  planos: { plano: string; valorA: number; valorB: number; diferenca: number }[];
+}
+
+export interface AnaliseObraResponse {
+  mock: boolean;
+  aviso: string | null;
+  de: string; ate: string;
+  obras: ObraResumo[];           // todas as obras do escopo, maior gasto primeiro
+  semObra: number;               // comprado em pedidos sem obra (não entra em nenhuma)
+  obra: DetalheObra | null;
+  comparada: DetalheObra | null;
+  diferenca: DiferencaObras | null;
+}

@@ -2,11 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Bar } from 'react-chartjs-2';
 import type { ConfigSync, PlanoSienge, TesteConexao } from '@server/types';
 import { api } from '../api/client';
+import OQuePuxar from '../components/OQuePuxar';
 import SincronizacaoDialog from '../components/SincronizacaoDialog';
 import { Card, Grafico, Kpi, Kpis, Tabela } from '../components/ui';
 import { useDashboard } from '../hooks/useDashboard';
-import { COR, corStatus, dataBR } from '../lib/format';
-import { nomePeriodoSync } from '../lib/periodo';
+import { COR, corStatus } from '../lib/format';
 import { statusCota } from '../lib/status';
 
 interface Form {
@@ -15,7 +15,6 @@ interface Form {
 }
 
 const n = (v: number) => v.toLocaleString('pt-BR');
-const simNao = (v: boolean) => (v ? 'Sim' : <span className="muted">Não (desligado)</span>);
 
 export default function ConfigPage() {
   const { dados, filtros, aplicar } = useDashboard();
@@ -98,8 +97,6 @@ export default function ConfigPage() {
 
   const nivel = q.limite && q.pct >= 90 ? 'neg' : q.limite && q.pct >= 70 ? 'warn' : '';
   const headers = q.headers ? Object.entries(q.headers).map(([chave, valor]) => ({ chave, valor })) : [];
-  // nomes das obras escolhidas (o filtro de obra do topo já vem só com elas)
-  const nomesObras = escolha?.obras?.map(id => dados.obrasDisponiveis.find(o => o.id === id)?.nome ?? `Obra ${id}`) ?? [];
 
   return (
     <>
@@ -152,40 +149,7 @@ export default function ConfigPage() {
         </form>
       </Card>
 
-      <Card titulo="O que puxar do Sienge">
-        {escolha ? (
-          <dl className="ficha">
-            <div>
-              <dt>Obras</dt>
-              <dd title={nomesObras.join(', ')}>
-                {escolha.obras ? (nomesObras.length <= 3 ? nomesObras.join(', ') : `${nomesObras.length} obras escolhidas`) : 'Todas'}
-              </dd>
-            </div>
-            <div>
-              <dt>Período</dt>
-              <dd>
-                {nomePeriodoSync(escolha.periodo)}
-                {escolha.periodo === 'personalizado' && ` (${dataBR(escolha.de)} a ${escolha.ate ? dataBR(escolha.ate) : 'hoje'})`}
-                {dados.janela && escolha.periodo !== 'personalizado' && <small className="muted bloco">{dataBR(dados.janela.de)} a {dataBR(dados.janela.ate)}</small>}
-              </dd>
-            </div>
-            <div><dt>Cadastro dos fornecedores</dt><dd>{simNao(escolha.fornecedores)}</dd></div>
-            <div><dt>Insumos da Obra</dt><dd>{simNao(escolha.insumosObra)}</dd></div>
-            <div><dt>Financeiro</dt><dd>{simNao(escolha.financeiro)}</dd></div>
-          </dl>
-        ) : (
-          <p className="muted">
-            Ainda não escolhido: o painel busca no Sienge o período do filtro de cada tela, em todas as obras.
-            Escolha as obras e o período para controlar quanto da cota diária isso gasta.
-          </p>
-        )}
-        <div className="acoes">
-          <button type="button" className="sec" disabled={ocupado} onClick={() => setSync({ aberto: true, cadastro: false })}>
-            {escolha ? 'Alterar obras, período e informações' : 'Escolher obras, período e informações'}
-          </button>
-          {dados.mock && <span className="hint">Em demonstração dá para simular; vale quando o usuário de API for cadastrado.</span>}
-        </div>
-      </Card>
+      <OQuePuxar escolha={escolha} ocupado={ocupado} alterar={() => setSync({ aberto: true, cadastro: false })} />
       </div>
 
       {!q.conectado ? (
@@ -211,12 +175,15 @@ export default function ConfigPage() {
           </p>
           <p className={`msg ${q.plano.confere === true ? 'ok' : q.plano.confere === false ? 'err' : ''}`}>{q.plano.mensagem}</p>
           <div className={`meter ${nivel}`}><i style={{ width: `${q.limite ? q.pct : 0}%` }} /></div>
+          {/* cartão estreito: 2 indicadores por linha (4 lado a lado ficavam cortados) */}
+          <div className="kpis-2">
           <Kpis>
             <Kpi titulo="Usadas hoje" valor={q.usadas} sub={q.limite ? `de ${q.limite}` : 'limite não definido'} status={statusCota(q.pct, q.limite)} />
             <Kpi titulo="Restantes" valor={q.restante ?? '—'} sub={q.limite ? `${q.pct}% consumido` : 'selecione o plano ao lado'} />
             <Kpi titulo="Erros hoje" valor={q.erros} sub="respostas com falha" />
             <Kpi titulo="Bulk-data hoje" valor={q.bulkUsadas} sub={q.bulkLimite ? `de ${q.bulkLimite} (cota separada, financeiro)` : 'cota separada, financeiro'} />
           </Kpis>
+          </div>
           <Grafico>
             <Bar
               data={{

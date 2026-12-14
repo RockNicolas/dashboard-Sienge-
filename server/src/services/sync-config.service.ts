@@ -88,3 +88,12 @@ export const SyncConfigService = {
     return c ? { ...janelaSync(c, hoje), periodo: c.periodo } : null;
   },
 };
+
+/**
+ * Sem uma obra específica no filtro, "todas" são as obras escolhidas em Configurações.
+ * undefined = sem restrição (a escolha foi "todas as obras", ou ainda não há escolha).
+ */
+export function escopoObras(obraId?: string): string[] | undefined {
+  if (obraId) return undefined;
+  return SyncConfigService.obter()?.obras ?? undefined;
+}

@@ -21,7 +21,7 @@ export default function Modal({ aberto, fechar, titulo, subtitulo, children }: {
 
   return (
     <dialog ref={ref} className="dialogo grande" aria-labelledby="modal-titulo"
-      onClose={() => { if (aberto) fechar(); }} onClick={e => { if (cliqueFora(e)) fechar(); }}>
+      onClose={e => { if (e.target === e.currentTarget && aberto) fechar(); }} onClick={e => { if (cliqueFora(e)) fechar(); }}>
       <div className="dialogo-caixa">
         <header className="dialogo-topo">
           <div className="dialogo-titulos">

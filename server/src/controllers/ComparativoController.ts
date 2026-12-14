@@ -3,6 +3,7 @@ import { DadosModel } from '../models/DadosModel';
 import { FinanceiroModel } from '../models/FinanceiroModel';
 import { SincronizacaoModel } from '../models/SincronizacaoModel';
 import { ComparativoService, type Cobertura } from '../services/comparativo.service';
+import { escopoObras } from '../services/sync-config.service';
 import { ConfigService } from '../services/config.service';
 import { janelaFinanceira } from '../services/financeiro.service';
 import { MockService } from '../services/mock.service';
@@ -36,6 +37,7 @@ export const ComparativoController = {
     const hoje = diaLocal();
     const agrupar = GRUPOS.find(g => g === req.query.agrupar) ?? 'mes';
     const ref = param(req.query.ref)?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0] ?? hoje;
+    const obraId = param(req.query.obra);
     // o suficiente para a série (12 meses/semanas ou 5 anos) e o mesmo período do ano anterior
     const de = `${Number(ref.slice(0, 4)) - (agrupar === 'ano' ? 5 : 2)}-01-01`;
     const mock = ConfigService.mock();
@@ -44,7 +46,9 @@ export const ComparativoController = {
 
     const body: ComparativoResponse = {
       mock,
-      ...ComparativoService.calcular(dados, fin, { agrupar, ref, hoje, obraId: param(req.query.obra), cobertura: cobertura() }),
+      ...ComparativoService.calcular(dados, fin, {
+        agrupar, ref, hoje, obraId, obrasIds: mock ? undefined : escopoObras(obraId), cobertura: cobertura(),
+      }),
     };
     res.json(body);
   },

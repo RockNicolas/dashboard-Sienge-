@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS pedido_itens (pedido TEXT PRIMARY KEY, itens TEXT NOT
 CREATE TABLE IF NOT EXISTS fin_registros (tipo TEXT NOT NULL, chave TEXT NOT NULL, data TEXT, json TEXT NOT NULL, PRIMARY KEY (tipo, chave));
 CREATE TABLE IF NOT EXISTS fin_snapshot (tipo TEXT PRIMARY KEY, json TEXT NOT NULL, em TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS obra_insumos (obraId TEXT PRIMARY KEY, obra TEXT, json TEXT NOT NULL, em TEXT NOT NULL);
+-- solicitações de compra (SC) de origem de cada item de pedido: buscadas sob demanda, não mudam depois do pedido
+CREATE TABLE IF NOT EXISTS pedido_solicitacao (pedido TEXT NOT NULL, item INTEGER NOT NULL, json TEXT NOT NULL, em TEXT NOT NULL, PRIMARY KEY (pedido, item));
+CREATE TABLE IF NOT EXISTS solicitacoes (id TEXT PRIMARY KEY, json TEXT NOT NULL, em TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS i_fin_data ON fin_registros(tipo, data);
 CREATE INDEX IF NOT EXISTS i_compras_data ON compras(data);
 CREATE INDEX IF NOT EXISTS i_consumos_data ON consumos(data);

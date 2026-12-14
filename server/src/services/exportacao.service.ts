@@ -10,7 +10,7 @@ import { nomeCategoria } from './custos-obra-analytics.service';
 import { inserirGraficos, PALETA, type Grafico } from './excel-graficos';
 import { FinanceiroAnalytics } from './financeiro-analytics.service';
 import { ConfigService } from './config.service';
-import { SyncConfigService } from './sync-config.service';
+import { escopoObras, SyncConfigService } from './sync-config.service';
 import { SyncService } from './sync.service';
 
 export const SECOES = ['geral', 'compras', 'fornecedores', 'custos', 'resultado'] as const;
@@ -71,18 +71,20 @@ interface Relatorio {
 async function montar(op: OpcoesExportacao): Promise<Relatorio> {
   const p = periodos(op, new Date(), ConfigService.mock() ? null : SyncConfigService.janela());
   const { dados } = await SyncService.obterDados(p.compras.from, p.compras.to);
-  const filtros = { ...p.compras, obraId: op.obraId };
+  const obrasIds = ConfigService.mock() ? undefined : escopoObras(op.obraId);
+  const filtros = { ...p.compras, obraId: op.obraId, obrasIds };
   const quer = (s: Secao) => op.secoes.includes(s);
   const custos = quer('custos') || (op.graficos && quer('geral')) ? await CustosObraService.obter(filtros) : null;
   let financeiro: FinanceiroData | null = null;
   if (quer('resultado') || (op.graficos && quer('geral'))) {
     const fin = await SyncService.obterFinanceiro(p.financeiro.from, p.financeiro.to);
-    financeiro = FinanceiroAnalytics.dashboard(fin.dados, { ...p.financeiro, obraId: op.obraId, agrupar: 'mes' });
+    financeiro = FinanceiroAnalytics.dashboard(fin.dados, { ...p.financeiro, obraId: op.obraId, obrasIds, agrupar: 'mes' });
   }
   const obras = [...dados.obras, ...DadosModel.obras()];
   return {
     periodo: p.compras,
-    obra: op.obraId ? obras.find(o => o.id === op.obraId) ?? { id: op.obraId, nome: `Obra ${op.obraId}` } : null,
+    obra: op.obraId ? obras.find(o => o.id === op.obraId) ?? { id: op.obraId, nome: `Obra ${op.obraId}` }
+      : obrasIds ? { id: '', nome: obrasIds.length === 1 ? '1 obra sincronizada' : `${obrasIds.length} obras sincronizadas` } : null,
     mock: ConfigService.mock(),
     painel: AnalyticsService.dashboard(dados, filtros),
     compras: AnalyticsService.compras(dados, filtros),
@@ -221,8 +223,9 @@ function abasCustos(wb: ExcelJS.Workbook, r: Relatorio, info: string) {
     { nome: 'Tipo', largura: 16 }, { nome: 'Unidade', largura: 9 },
     { nome: 'Qtd. orçada', formato: F_NUM, largura: 12 }, { nome: 'Qtd. pendente', formato: F_NUM, largura: 12 },
     { nome: 'Qtd. atendida', formato: F_NUM, largura: 12 }, ...custo,
+    { nome: 'Situação', largura: 22 },
   ], obras.flatMap(o => o.insumos.map(i => [o.obra, codInsumo(i.insumoId), i.insumo, i.codigo, nomeCategoria(i.categoria), i.un, i.qtdOrcada, i.qtdPendente,
-    i.qtdAtendida, ...valores(i)])), 'FF6250D6');
+    i.qtdAtendida, ...valores(i), i.foraOrcamento ? 'Fora do orçamento' : 'No orçamento'])), 'FF6250D6');
 }
 
 function abasResultado(wb: ExcelJS.Workbook, r: Relatorio, info: string) {

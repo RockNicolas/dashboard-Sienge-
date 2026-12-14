@@ -1,7 +1,8 @@
 // Comparativos semanal / mensal / anual — funções puras sobre os dados já salvos (não chamam o Sienge).
 // O período atual é a semana/mês/ano que contém a data de referência. Se ele ainda está em andamento,
 // o anterior e o do ano passado são cortados no mesmo ponto (1–10/nov × 1–10/out), para a comparação ser justa.
-import { fatia, partes } from './financeiro-analytics.service';
+import { contarFornecedores } from './analytics.service';
+import { fatia, partes, realizada } from './financeiro-analytics.service';
 import type {
   Compra, ComparativoResponse, ContaPagar, ContaReceber, Dados, DadosFinanceiros, FornecedorComparado,
   GrupoComparativo, JanelaSync, MaterialComparado, Metrica, ObraComparada, PeriodoComparado, PontoComparativo, ResumoAnterior,
@@ -75,8 +76,8 @@ function totaisCompras(l: Compra[]) {
   };
 }
 
-function totaisResultado(pagar: ContaPagar[], receber: ContaReceber[], obraId?: string) {
-  const s = <T extends { obras: ContaPagar['obras'] }>(l: T[], v: (x: T) => number) => r2(l.reduce((a, x) => a + v(x) * fatia(x.obras, obraId), 0));
+function totaisResultado(pagar: ContaPagar[], receber: ContaReceber[], obraId?: string, obrasIds?: string[]) {
+  const s = <T extends { obras: ContaPagar['obras'] }>(l: T[], v: (x: T) => number) => r2(l.reduce((a, x) => a + v(x) * fatia(x.obras, obraId, obrasIds), 0));
   const receitas = s(receber, p => p.valor);
   const despesas = s(pagar, p => p.valor);
   return { receitas, despesas, resultado: r2(receitas - despesas), recebido: s(receber, p => p.recebido), pago: s(pagar, p => p.pago) };
@@ -124,7 +125,7 @@ function porMaterial(atual: Compra[], anterior: Compra[]): MaterialComparado[] {
 
 function porObra(
   comprasAtual: Compra[], comprasAnterior: Compra[],
-  fin: { pagar: [ContaPagar[], ContaPagar[]]; receber: [ContaReceber[], ContaReceber[]] }, obraId?: string,
+  fin: { pagar: [ContaPagar[], ContaPagar[]]; receber: [ContaReceber[], ContaReceber[]] }, obraId?: string, obrasIds?: string[],
 ): ObraComparada[] {
   const m = new Map<string, ObraComparada>();
   const linha = (id: string, nome: string) => {
@@ -138,7 +139,7 @@ function porObra(
   for (const c of comprasAtual) linha(c.obraId, c.obra).compradoAtual += c.valor;
   for (const c of comprasAnterior) linha(c.obraId, c.obra).compradoAnterior += c.valor;
   const distribuir = <T extends ContaPagar | ContaReceber>(l: T[], campo: 'receitasAtual' | 'receitasAnterior' | 'despesasAtual' | 'despesasAnterior') => {
-    for (const p of l) for (const o of partes(p.obras)) if (!obraId || o.id === obraId) linha(o.id, o.nome)[campo] += p.valor * o.f;
+    for (const p of l) for (const o of partes(p.obras)) if (obraId ? o.id === obraId : !obrasIds || obrasIds.includes(o.id)) linha(o.id, o.nome)[campo] += p.valor * o.f;
   };
   distribuir(fin.receber[0], 'receitasAtual'); distribuir(fin.receber[1], 'receitasAnterior');
   distribuir(fin.pagar[0], 'despesasAtual'); distribuir(fin.pagar[1], 'despesasAnterior');
@@ -152,16 +153,16 @@ function porObra(
 /** Quantos períodos aparecem no gráfico de evolução. */
 const NA_SERIE: Record<GrupoComparativo, number> = { semana: 12, mes: 12, ano: 5 };
 
-export interface OpcoesComparativo { agrupar: GrupoComparativo; ref: string; hoje: string; obraId?: string; cobertura: Cobertura }
+export interface OpcoesComparativo { agrupar: GrupoComparativo; ref: string; hoje: string; obraId?: string; obrasIds?: string[]; cobertura: Cobertura }
 
 export const ComparativoService = {
   calcular(dados: Dados, fin: DadosFinanceiros, o: OpcoesComparativo): Omit<ComparativoResponse, 'mock'> {
     const g = o.agrupar;
     const ref = menor(o.ref, o.hoje);
-    const daObra = (c: Compra) => !o.obraId || c.obraId === o.obraId;
+    const daObra = (c: Compra) => (o.obraId ? c.obraId === o.obraId : !o.obrasIds || o.obrasIds.includes(c.obraId));
     const compras = dados.compras.filter(daObra);
-    const pagar = fin.pagar.filter(p => fatia(p.obras, o.obraId) > 0);
-    const receber = fin.receber.filter(p => fatia(p.obras, o.obraId) > 0);
+    const pagar = fin.pagar.filter(p => realizada(p) && fatia(p.obras, o.obraId, o.obrasIds) > 0);
+    const receber = fin.receber.filter(p => realizada(p) && fatia(p.obras, o.obraId, o.obrasIds) > 0);
 
     // períodos: atual (até hoje se em andamento), anterior e mesmo período do ano passado, cortados no mesmo ponto
     const deA = inicioPeriodo(ref, g);
@@ -180,9 +181,9 @@ export const ComparativoService = {
     const cP = naJanela(compras, c => c.data, anterior);
     const cY = anoAnterior ? naJanela(compras, c => c.data, anoAnterior) : null;
     const venc = (p: { vencimento: string }) => p.vencimento;
-    const fA = totaisResultado(naJanela(pagar, venc, atual), naJanela(receber, venc, atual), o.obraId);
-    const fP = totaisResultado(naJanela(pagar, venc, anterior), naJanela(receber, venc, anterior), o.obraId);
-    const fY = anoAnterior ? totaisResultado(naJanela(pagar, venc, anoAnterior), naJanela(receber, venc, anoAnterior), o.obraId) : null;
+    const fA = totaisResultado(naJanela(pagar, venc, atual), naJanela(receber, venc, atual), o.obraId, o.obrasIds);
+    const fP = totaisResultado(naJanela(pagar, venc, anterior), naJanela(receber, venc, anterior), o.obraId, o.obrasIds);
+    const fY = anoAnterior ? totaisResultado(naJanela(pagar, venc, anoAnterior), naJanela(receber, venc, anoAnterior), o.obraId, o.obrasIds) : null;
 
     // evolução: últimos N períodos inteiros (o atual até hoje), com o mesmo período do ano anterior.
     // Períodos de antes do começo dos dados sincronizados ficam de fora (apareceriam zerados, como se não tivesse havido compra).
@@ -195,7 +196,7 @@ export const ComparativoService = {
       const p = { de, ate: menor(fimPeriodo(de, g), o.hoje) };
       const ano = g === 'ano' ? null : (() => { const d = anoAntes(de, g); return { de: d, ate: menor(fimPeriodo(d, g), somarDias(d, diasEntre(de, p.ate))) }; })();
       const soma = (l: Compra[]) => r2(l.reduce((s, c) => s + c.valor, 0));
-      const r = totaisResultado(naJanela(pagar, venc, p), naJanela(receber, venc, p), o.obraId);
+      const r = totaisResultado(naJanela(pagar, venc, p), naJanela(receber, venc, p), o.obraId, o.obrasIds);
       serie.push({
         periodo: chavePeriodo(de, g), rotulo: rotulo(de, fimPeriodo(de, g), g),
         comprado: soma(naJanela(compras, c => c.data, p)),
@@ -225,7 +226,7 @@ export const ComparativoService = {
       obras: porObra(cA, cP, {
         pagar: [naJanela(pagar, venc, atual), naJanela(pagar, venc, anterior)],
         receber: [naJanela(receber, venc, atual), naJanela(receber, venc, anterior)],
-      }, o.obraId),
+      }, o.obraId, o.obrasIds),
       avisos,
     };
   },
@@ -236,12 +237,12 @@ export const ComparativoService = {
   },
 
   /** Totais de compras do período anterior ao filtro (cards da Visão geral). */
-  resumoAnterior(dados: Dados, p: { de: string; ate: string }, obraId: string | undefined, cobertura: JanelaSync | null): ResumoAnterior {
-    const l = dados.compras.filter(c => dentro(c.data, p) && (!obraId || c.obraId === obraId));
+  resumoAnterior(dados: Dados, p: { de: string; ate: string }, obraId: string | undefined, cobertura: JanelaSync | null, obrasIds?: string[]): ResumoAnterior {
+    const l = dados.compras.filter(c => dentro(c.data, p) && (obraId ? c.obraId === obraId : !obrasIds || obrasIds.includes(c.obraId)));
     const t = totaisCompras(l);
     return {
       ...p, comprado: t.comprado, pedidos: t.pedidos, ticketMedio: t.ticketMedio,
-      fornecedores: t.fornecedores, insumos: t.materiais, obrasComCompra: new Set(l.map(c => c.obraId).filter(Boolean)).size,
+      fornecedores: contarFornecedores(l, dados.fornecedores), insumos: t.materiais, obrasComCompra: new Set(l.map(c => c.obraId).filter(Boolean)).size,
       semDados: !cobertura || p.de < cobertura.de,
     };
   },

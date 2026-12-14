@@ -2,27 +2,30 @@
 // Filtro de obra: cada lançamento entra proporcional ao rateio da obra (ex.: título 60% obra A / 40% obra B).
 import type {
   Agrupamento, ContaPagar, ContaReceber, DadosFinanceiros, DespesaObra, FinanceiroData, FinanceiroObra, FiltrosFinanceiro,
-  MovimentoBancario, ParcelaResumo, PontoFinanceiro, Rateio, Titulo, TituloInfo, TotalParceiro, TotalPlano,
+  MedidoCusto, MovimentoBancario, ParcelaResumo, PontoFinanceiro, Rateio, Titulo, TituloInfo, TotalParceiro, TotalPlano,
 } from '../types';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const SEM_OBRA = { id: '', nome: 'Sem obra' };
 
-/** Parte do lançamento que pertence à obra (0–1). Sem filtro = 1. */
-export function fatia(obras: Rateio[], obraId?: string): number {
-  if (!obraId) return 1;
-  const o = obras.filter(x => x.id === obraId);
+/** Parte do lançamento que pertence à obra (0–1). Sem filtro = 1. Com várias obras, soma o rateio delas. */
+export function fatia(obras: Rateio[], obraId?: string, obrasIds?: string[]): number {
+  const ids = obraId ? [obraId] : obrasIds;
+  if (!ids) return 1;
+  const o = obras.filter(x => ids.includes(x.id));
   if (!o.length) return 0;
   const pct = o.reduce((s, x) => s + x.pct, 0);
-  return pct > 0 ? pct / 100 : obras.length === 1 ? 1 : 0;
+  return pct > 0 ? Math.min(1, pct / 100) : obras.length === 1 && !!obraId ? 1 : 0;
 }
 
 /** Distribui o lançamento entre as obras do rateio (sem rateio = "Sem obra"). */
 export function partes(obras: Rateio[]): { id: string; nome: string; f: number }[] {
   if (!obras.length) return [{ ...SEM_OBRA, f: 1 }];
   const total = obras.reduce((s, x) => s + x.pct, 0);
-  return obras.map(o => ({ id: o.id, nome: o.nome || `Obra ${o.id}`, f: total > 0 ? o.pct / 100 : 1 / obras.length }));
+  const l = obras.map(o => ({ id: o.id, nome: o.nome || `Obra ${o.id}`, f: total > 0 ? o.pct / 100 : 1 / obras.length }));
+  // rateio parcial: o que não foi para nenhuma obra aparece como "Sem obra" (a soma por obra bate com o total)
+  return total > 0 && total < 99.99 ? [...l, { ...SEM_OBRA, f: (100 - total) / 100 }] : l;
 }
 
 /** Chave do período: AAAA-MM (mês) ou a segunda-feira da semana (AAAA-MM-DD). */
@@ -50,10 +53,20 @@ export function periodos(de: string, ate: string, agrupar: Agrupamento): string[
 
 const vencida = (p: { saldo: number; vencimento: string }, hoje: string) => p.saldo > 0.005 && p.vencimento < hoje;
 
-function parceiros<T extends ContaPagar | ContaReceber>(l: T[], nome: (x: T) => string, obraId: string | undefined, hoje: string): TotalParceiro[] {
+type Parcela = ContaPagar | ContaReceber;
+// GREC = guia de imposto a recuperar: é o imposto retido na própria nota, lançado de novo como crédito (não é outra receita)
+const creditoDeImposto = (p: Parcela) => p.documentoTipo?.trim() === 'GREC';
+/** Conta de verdade: fora as previsões, as guias de imposto retido e o que foi baixado inteiro sem dinheiro. */
+export const realizada = (p: Parcela) => !p.previsao && !creditoDeImposto(p) && (p.valor > 0.005 || p.saldo > 0.005);
+/** Previsão que ainda não virou nota nem medição. */
+export const prevista = (p: Parcela) => !!p.previsao && p.saldo > 0.005;
+/** Transferência entre contas da empresa e reapropriação não são entrada nem saída de dinheiro. */
+export const movimentoDeCaixa = (m: MovimentoBancario) => !/^(transf|reaprop)/i.test(m.operacao);
+
+function parceiros<T extends ContaPagar | ContaReceber>(l: T[], nome: (x: T) => string, obraId: string | undefined, obrasIds: string[] | undefined, hoje: string): TotalParceiro[] {
   const m = new Map<string, TotalParceiro>();
   for (const p of l) {
-    const f = fatia(p.obras, obraId);
+    const f = fatia(p.obras, obraId, obrasIds);
     const k = nome(p) || '—';
     const t = m.get(k) ?? { nome: k, total: 0, aberto: 0, vencido: 0, parcelas: 0 };
     t.total += p.valor * f; t.aberto += p.saldo * f; t.parcelas++;
@@ -64,10 +77,10 @@ function parceiros<T extends ContaPagar | ContaReceber>(l: T[], nome: (x: T) => 
     .sort((a, b) => b.aberto - a.aberto || b.total - a.total).slice(0, 10);
 }
 
-function planos(movs: MovimentoBancario[], obraId?: string): TotalPlano[] {
+function planos(movs: MovimentoBancario[], obraId?: string, obrasIds?: string[]): TotalPlano[] {
   const m = new Map<string, TotalPlano>();
   for (const mv of movs) {
-    const f = fatia(mv.obras, obraId);
+    const f = fatia(mv.obras, obraId, obrasIds);
     const ps = mv.planos.length ? mv.planos : [{ id: '', nome: 'Sem plano financeiro', pct: 100 }];
     const total = ps.reduce((s, x) => s + x.pct, 0);
     for (const p of ps) {
@@ -84,7 +97,7 @@ function planos(movs: MovimentoBancario[], obraId?: string): TotalPlano[] {
 function resumoParcela(tipo: ParcelaResumo['tipo'], p: ContaPagar | ContaReceber, f: number): ParcelaResumo {
   return {
     tipo, parceiro: 'credor' in p ? p.credor : p.cliente, documento: p.documento,
-    obra: p.obras.map(o => o.nome).filter(Boolean).join(', ') || '—',
+    obra: [...new Set(p.obras.map(o => o.nome.trim()).filter(Boolean))].join(', ') || '—',
     vencimento: p.vencimento, valor: r2(p.valor * f), saldo: r2(p.saldo * f), situacao: p.situacao,
   };
 }
@@ -136,14 +149,52 @@ export function agruparTitulos<T extends ContaPagar | ContaReceber>(
   }).sort((a, b) => b.emissao.localeCompare(a.emissao) || Number(b.tituloId) - Number(a.tituloId));
 }
 
+/** Medições faturadas ao cliente × custo da obra, pela competência. Recebe o financeiro inteiro (não só o do vencimento). */
+export function medidoCusto(d: DadosFinanceiros, obraId: string, from: string, to: string, hoje = iso(new Date())): MedidoCusto {
+  const vale = (p: Parcela) => realizada(p) && p.competencia >= from && p.competencia <= to && fatia(p.obras, obraId) > 0;
+  const f = (p: Parcela) => fatia(p.obras, obraId);
+  const medicoes = d.receber.filter(p => p.origem === 'Medições' && vale(p));
+  const custos = d.pagar.filter(vale);
+  const soma = <T extends Parcela>(l: T[], v: (p: T) => number) => r2(l.reduce((s, p) => s + v(p) * f(p), 0));
+  const meses = new Map<string, { medido: number; custo: number }>();
+  const somarNoMes = (l: Parcela[], campo: 'medido' | 'custo') => {
+    for (const p of l) {
+      const k = p.competencia.slice(0, 7);
+      const m = meses.get(k) ?? { medido: 0, custo: 0 };
+      m[campo] += p.valor * f(p);
+      meses.set(k, m);
+    }
+  };
+  somarNoMes(medicoes, 'medido');
+  somarNoMes(custos, 'custo');
+  return {
+    medido: soma(medicoes, p => p.valor), custo: soma(custos, p => p.valor),
+    impostos: soma(medicoes, p => p.impostos), recebido: soma(medicoes, p => p.recebido),
+    vencido: soma(medicoes.filter(p => vencida(p, hoje)), p => p.saldo),
+    meses: [...meses].sort(([a], [b]) => a.localeCompare(b)).map(([periodo, m]) => ({ periodo, medido: r2(m.medido), custo: r2(m.custo) })),
+    medicoes: medicoes.map(p => ({
+      documento: p.documento.replace(/\s+/g, ' '), cliente: p.cliente, competencia: p.competencia, vencimento: p.vencimento,
+      valor: r2(p.valor * f(p)), impostos: r2(p.impostos * f(p)), recebido: r2(p.recebido * f(p)), saldo: r2(p.saldo * f(p)),
+      situacao: p.saldo <= 0.005 ? 'quitada' as const : vencida(p, hoje) ? 'vencida' as const : 'aberta' as const,
+    })).sort((a, b) => a.competencia.localeCompare(b.competencia) || a.documento.localeCompare(b.documento)),
+  };
+}
+
 export const FinanceiroAnalytics = {
-  dashboard(d: DadosFinanceiros, { from, to, obraId, agrupar }: FiltrosFinanceiro, hoje = iso(new Date())): FinanceiroData {
+  dashboard(d: DadosFinanceiros, { from, to, obraId, obrasIds, agrupar }: FiltrosFinanceiro, hoje = iso(new Date())): FinanceiroData {
     const noPeriodo = (data: string) => data >= from && data <= to;
-    const daObra = <T extends { obras: Rateio[] }>(x: T) => fatia(x.obras, obraId) > 0;
-    const pagar = d.pagar.filter(p => noPeriodo(p.vencimento) && daObra(p));
-    const receber = d.receber.filter(p => noPeriodo(p.vencimento) && daObra(p));
-    const movs = d.movimentos.filter(m => noPeriodo(m.data) && daObra(m));
-    const f = (x: { obras: Rateio[] }) => fatia(x.obras, obraId);
+    const daObra = <T extends { obras: Rateio[] }>(x: T) => fatia(x.obras, obraId, obrasIds) > 0;
+    const contasPagar = d.pagar.filter(p => realizada(p) && daObra(p));
+    const contasReceber = d.receber.filter(p => realizada(p) && daObra(p));
+    const pagar = contasPagar.filter(p => noPeriodo(p.vencimento));
+    const receber = contasReceber.filter(p => noPeriodo(p.vencimento));
+    const previstoPagar = d.pagar.filter(p => prevista(p) && daObra(p) && noPeriodo(p.vencimento));
+    const previstoReceber = d.receber.filter(p => prevista(p) && daObra(p) && noPeriodo(p.vencimento));
+    // caixa de retenção/compensação é conta de controle: nada entra nem sai de banco por ela
+    const virtuais = new Set(d.contas.filter(c => /reten[cç]/i.test(c.nome)).map(c => c.conta));
+    const movs = d.movimentos.filter(m => noPeriodo(m.data) && daObra(m) && movimentoDeCaixa(m) && !virtuais.has(m.conta));
+    const f = (x: { obras: Rateio[] }) => fatia(x.obras, obraId, obrasIds);
+    const naLista = (id: string) => (obraId ? id === obraId : !obrasIds || obrasIds.includes(id));
 
     // série por mês/semana
     const ks = periodos(from, to, agrupar);
@@ -159,6 +210,10 @@ export const FinanceiroAnalytics = {
       const v = m.valor * f(m);
       if (v >= 0) s.entradas += v; else s.saidas -= v;
     }
+    // nos períodos à frente, o que se espera pagar e receber inclui as previsões em aberto
+    const agora = periodo(hoje, agrupar);
+    for (const p of previstoPagar) { const s = ponto(p.vencimento); if (s && s.periodo > agora) s.aPagar += p.saldo * f(p); }
+    for (const p of previstoReceber) { const s = ponto(p.vencimento); if (s && s.periodo > agora) s.aReceber += p.saldo * f(p); }
     let acum = 0;
     const pontos = [...serie.values()].map(s => {
       acum += s.entradas - s.saidas;
@@ -180,6 +235,7 @@ export const FinanceiroAnalytics = {
       if (!l) obras.set(o.id, l = {
         obraId: o.id, obra: o.nome, aPagar: 0, pagarAberto: 0, pagarVencido: 0, pago: 0,
         aReceber: 0, receberAberto: 0, receberVencido: 0, recebido: 0, entradas: 0, saidas: 0, resultado: 0,
+        pagarPrevisto: 0, receberPrevisto: 0,
       });
       return l;
     };
@@ -203,20 +259,23 @@ export const FinanceiroAnalytics = {
       l.aReceber += p.valor * o.f; l.receberAberto += p.saldo * o.f; l.recebido += p.recebido * o.f;
       if (vencida(p, hoje)) l.receberVencido += p.saldo * o.f;
     }
+    for (const p of previstoPagar) for (const o of partes(p.obras)) linha(o).pagarPrevisto += p.saldo * o.f;
+    for (const p of previstoReceber) for (const o of partes(p.obras)) linha(o).receberPrevisto += p.saldo * o.f;
     for (const m of movs) for (const o of partes(m.obras)) {
       const l = linha(o);
       if (m.valor >= 0) l.entradas += m.valor * o.f; else l.saidas -= m.valor * o.f;
     }
     const porObra = [...obras.values()]
-      .filter(l => !obraId || l.obraId === obraId)
+      .filter(l => naLista(l.obraId))
       .map(l => ({
         ...l, aPagar: r2(l.aPagar), pagarAberto: r2(l.pagarAberto), pagarVencido: r2(l.pagarVencido), pago: r2(l.pago),
         aReceber: r2(l.aReceber), receberAberto: r2(l.receberAberto), receberVencido: r2(l.receberVencido), recebido: r2(l.recebido),
         entradas: r2(l.entradas), saidas: r2(l.saidas), resultado: r2(l.entradas - l.saidas),
+        pagarPrevisto: r2(l.pagarPrevisto), receberPrevisto: r2(l.receberPrevisto),
       }))
       .sort((a, b) => b.aPagar + b.aReceber - (a.aPagar + a.aReceber));
     const despesasObra: DespesaObra[] = [...despesas]
-      .filter(([id]) => !obraId || id === obraId)
+      .filter(([id]) => naLista(id))
       .map(([id, d]) => {
         const planosObra = [...d.planos].map(([plano, valor]) => ({ plano, valor: r2(valor) })).sort((a, b) => b.valor - a.valor);
         return { obraId: id, obra: d.obra, total: r2(planosObra.reduce((s, x) => s + x.valor, 0)), planos: planosObra };
@@ -226,8 +285,8 @@ export const FinanceiroAnalytics = {
     // parcelas em destaque: vencidas (do período) e próximos 30 dias (independe do período)
     const em30 = iso(new Date(Date.parse(hoje + 'T00:00:00Z') + 30 * 864e5));
     const todas = [
-      ...d.pagar.filter(daObra).map(p => ({ tipo: 'pagar' as const, p })),
-      ...d.receber.filter(daObra).map(p => ({ tipo: 'receber' as const, p })),
+      ...contasPagar.map(p => ({ tipo: 'pagar' as const, p })),
+      ...contasReceber.map(p => ({ tipo: 'receber' as const, p })),
     ];
     const vencidas = todas.filter(({ p }) => noPeriodo(p.vencimento) && vencida(p, hoje))
       .map(({ tipo, p }) => resumoParcela(tipo, { ...p, situacao: 'vencida' }, f(p)))
@@ -246,25 +305,26 @@ export const FinanceiroAnalytics = {
         aPagar: soma(pagar, p => p.valor * f(p)), pago: soma(pagar, p => p.pago * f(p)),
         pagarAberto: soma(pagar, p => p.saldo * f(p)), pagarVencido: soma(pagar.filter(p => vencida(p, hoje)), p => p.saldo * f(p)),
         parcelasPagar: pagar.length,
+        pagarPrevisto: soma(previstoPagar, p => p.saldo * f(p)), receberPrevisto: soma(previstoReceber, p => p.saldo * f(p)),
         aReceber: soma(receber, p => p.valor * f(p)), recebido: soma(receber, p => p.recebido * f(p)),
         receberAberto: soma(receber, p => p.saldo * f(p)), receberVencido: soma(receber.filter(p => vencida(p, hoje)), p => p.saldo * f(p)),
         parcelasReceber: receber.length,
         entradas, saidas, resultadoCaixa: r2(entradas - saidas),
-        saldoBancos: obraId ? null : soma(d.saldos, s => s.saldo),
+        saldoBancos: obraId || obrasIds ? null : soma(d.saldos, s => s.saldo),
       },
       serie: pontos,
       porObra,
       despesasObra,
-      credores: parceiros(pagar, p => p.credor, obraId, hoje),
-      clientes: parceiros(receber, p => p.cliente, obraId, hoje),
-      planos: planos(movs, obraId),
+      credores: parceiros(pagar, p => p.credor, obraId, obrasIds, hoje),
+      clientes: parceiros(receber, p => p.cliente, obraId, obrasIds, hoje),
+      planos: planos(movs, obraId, obrasIds),
       vencidas,
       proximos,
       saldos,
       movimentos: [...movs].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 30),
-      titulosPagar: agruparTitulos(d.pagar.filter(daObra), new Set(pagar.map(p => p.tituloId)),
+      titulosPagar: agruparTitulos(contasPagar, new Set(pagar.map(p => p.tituloId)),
         new Map(d.titulos.map(t => [t.id, t])), hoje).slice(0, 300),
-      titulosReceber: agruparTitulos(d.receber.filter(daObra), new Set(receber.map(p => p.tituloId)),
+      titulosReceber: agruparTitulos(contasReceber, new Set(receber.map(p => p.tituloId)),
         new Map(d.titulosReceber.map(t => [t.id, t])), hoje).slice(0, 300),
     };
   },

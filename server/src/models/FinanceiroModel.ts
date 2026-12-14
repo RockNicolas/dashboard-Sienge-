@@ -64,6 +64,11 @@ export const FinanceiroModel = {
     };
   },
 
+  /** Ids dos títulos já guardados (a sincronização só busca os novos). */
+  idsTitulos(tipo: 'titulo' | 'titulo-receber'): Set<string> {
+    return new Set((db.prepare('SELECT chave FROM fin_registros WHERE tipo = ?').all(tipo) as { chave: string }[]).map(r => r.chave));
+  },
+
   /** Quando foi a última sincronização financeira (null = nunca). */
   ultima(): string | null {
     const r = db.prepare("SELECT em FROM fin_snapshot WHERE tipo = 'sync'").get() as { em: string } | undefined;

@@ -20,6 +20,15 @@ type Params = Record<string, string | number | undefined>;
 export const bulkUrl = (cfg: SiengeCfg) => cfg.baseUrl.replace(/\/v1$/, '/bulk-data/v1');
 
 export async function get(cfg: SiengeCfg, path: string, params: Params = {}, base = cfg.baseUrl): Promise<Raw> {
+  return (await requisitar(cfg, path, params, base, 'application/json')).json() as Promise<Raw>;
+}
+
+/** Arquivo do Sienge (ex.: anexo de uma solicitação de compra). */
+export async function baixar(cfg: SiengeCfg, path: string): Promise<Buffer> {
+  return Buffer.from(await (await requisitar(cfg, path, {}, cfg.baseUrl, '*/*')).arrayBuffer());
+}
+
+async function requisitar(cfg: SiengeCfg, path: string, params: Params, base: string, aceita: string): Promise<Response> {
   const url = new URL(base + path);
   Object.entries(params).forEach(([k, v]) => v != null && url.searchParams.set(k, String(v)));
   const auth = 'Basic ' + Buffer.from(`${cfg.usuario}:${cfg.senha}`).toString('base64');
@@ -29,7 +38,7 @@ export async function get(cfg: SiengeCfg, path: string, params: Params = {}, bas
     QuotaService.garantir(bulk);
     let res: Response;
     try {
-      res = await fetch(url, { headers: { Authorization: auth, Accept: 'application/json' } });
+      res = await fetch(url, { headers: { Authorization: auth, Accept: aceita } });
     } catch (e) {
       QuotaService.registrar(null, true, bulk);
       throw e;
@@ -37,7 +46,7 @@ export async function get(cfg: SiengeCfg, path: string, params: Params = {}, bas
     QuotaService.registrar(res, !res.ok, bulk);
     if (res.status === 429) { await new Promise(r => setTimeout(r, 1500 * (tent + 1))); continue; }
     if (!res.ok) throw new Error(`Sienge ${res.status} em ${path}: ${(await res.text()).slice(0, 200)}`);
-    return res.json() as Promise<Raw>;
+    return res;
   }
   throw new Error(`Sienge: limite de requisições excedido em ${path}`);
 }
@@ -159,6 +168,27 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Pedido que conta como compra: fora os cancelados (status CANCELED) e os reprovados (disapproved). */
 export const pedidoValido = (p: Raw) => p.status !== 'CANCELED' && p.disapproved !== true;
+
+const brl = (n: number) => `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Confere cada pedido com o total que o próprio Sienge informa (totalAmount): a soma dos itens precisa bater.
+ * Diferença de centavos é arredondamento; acima de R$ 1 vira aviso na tela.
+ */
+export function conferirTotais(pedidos: Raw[], compras: Compra[]): string | null {
+  const soma = new Map<string, number>();
+  for (const c of compras) soma.set(c.pedido, (soma.get(c.pedido) ?? 0) + c.valor);
+  const diferentes = pedidos.flatMap(p => {
+    const numero = txt(p.formattedPurchaseOrderId) || txt(p.id);
+    const painel = soma.get(numero);
+    return painel == null || p.totalAmount == null || Math.abs(painel - num(p.totalAmount)) <= 1
+      ? [] : [`${numero} (painel ${brl(painel)}, Sienge ${brl(num(p.totalAmount))})`];
+  });
+  return diferentes.length
+    ? `Conferência: ${diferentes.length} pedido(s) com total diferente do Sienge (frete, desconto ou outras despesas do pedido, `
+      + `ou item alterado): ${diferentes.slice(0, 5).join('; ')}${diferentes.length > 5 ? '…' : ''}.`
+    : null;
+}
 
 /**
  * Item do pedido de compra (spec purchase-orders-v1: PurchaseOrder + PurchaseOrderItem) → linha de compra.
@@ -336,8 +366,11 @@ export const SiengeService = {
     const avisoFornecedores = op.fornecedores ? await buscarFornecedores(cfg, pedidos, Math.ceil(QuotaService.disponivel() / 2)) : null;
 
     const itens = PedidoItensModel.obter(pedidos.map(p => String(p.id)));
+    // busca os itens que faltam e os de pedidos alterados no Sienge depois de baixados
+    const baixadoEm = PedidoItensModel.baixadosEm(pedidos.map(p => String(p.id)));
+    const alterado = (p: Raw) => Date.parse(p.modifiedAt) > Date.parse(baixadoEm.get(String(p.id)) ?? '');
     const faltando = pedidos
-      .filter(p => !itens.has(String(p.id)))
+      .filter(p => !itens.has(String(p.id)) || alterado(p))
       .sort((a, b) => dia(b.date).localeCompare(dia(a.date)));
     await paralelo(faltando.slice(0, QuotaService.disponivel()), 5, async p => {
       try {
@@ -354,7 +387,7 @@ export const SiengeService = {
       dados: { compras, consumos, obras: [...obras].map(([id, nome]) => ({ id, nome })) },
       pedidos: pedidos.length,
       pendentes: pedidos.filter(p => !itens.has(String(p.id))).length,
-      avisos: avisoFornecedores ? [avisoFornecedores] : [],
+      avisos: [avisoFornecedores, conferirTotais(pedidos, compras)].filter((a): a is string => !!a),
     };
   },
 

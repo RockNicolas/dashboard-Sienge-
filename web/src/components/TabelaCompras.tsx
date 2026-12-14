@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import type { Compra } from '@server/types';
-import { brl, brlPreco, dataBR, num, SITUACAO_PEDIDO } from '../lib/format';
+import { brlPreco, dataBR, num, SITUACAO_PEDIDO } from '../lib/format';
+import { OrigemPedido, useOrigens } from './OrigemPedido';
+import SolicitacaoModal, { type SolicitacaoAberta } from './SolicitacaoModal';
 import { CodInsumo } from './ui';
 
 /** Situação do pedido (status do Sienge) + avisos de autorização e atraso. */
@@ -20,19 +23,25 @@ export function SituacaoPedido({ c }: { c: Compra }) {
 export function TabelaItens({ linhas, limite, semMaterial, semFornecedor }: {
   linhas: Compra[]; limite: number; semMaterial?: boolean; semFornecedor?: boolean;
 }) {
+  const visiveis = linhas.slice(0, limite);
+  const origens = useOrigens(visiveis);
+  const [sc, setSc] = useState<SolicitacaoAberta | null>(null);
   if (!linhas.length) return <p className="muted">Nenhuma compra.</p>;
   return (
     <div className="tabela-rolagem">
+      {origens.semCota && (
+        <p className="muted">A cota do dia do Sienge está perto do fim: as SCs que faltam não foram buscadas sozinhas.</p>
+      )}
       <table className="titulos resp resp-largo">
         <thead>
           <tr>
             {!semMaterial && <th>Material</th>}
             <th>Data</th><th>Pedido</th><th>Situação</th><th>Obra</th>{!semFornecedor && <th>Fornecedor</th>}
-            <th>Quantidade</th><th className="col-sec">Preço unitário</th><th>Preço líquido</th><th>Valor</th><th className="col-sec">Comprador</th>
+            <th>Quantidade</th><th className="col-sec">Preço unitário</th><th>Preço líquido</th><th>Valor</th><th className="col-sec">Comprador do pedido</th>
           </tr>
         </thead>
         <tbody>
-          {linhas.slice(0, limite).map((c, i) => (
+          {visiveis.map((c, i) => (
             <tr key={`${c.pedido}-${c.item}-${i}`}>
               {!semMaterial && (
                 <td data-label="Material">
@@ -43,19 +52,25 @@ export function TabelaItens({ linhas, limite, semMaterial, semFornecedor }: {
                 </td>
               )}
               <td data-label="Data">{dataBR(c.data)}</td>
-              <td data-label="Pedido"><b>{c.pedido}</b>{c.item > 0 && <small className="muted bloco">item {c.item}</small>}</td>
+              <td data-label="Pedido">
+                <b title={`Sienge: Suprimentos › Pedido de compra ${c.pedido}${c.item > 0 ? `, item ${c.item}` : ''}`}>{c.pedido}</b>
+                {c.item > 0 && <small className="muted bloco">item {c.item}</small>}
+                {c.item > 0 && <OrigemPedido pedido={c.pedido} item={c.item} pronta={origens.de(c)} aguardando={origens.buscando}
+                  aoAbrir={s => setSc({ id: s.solicitacao, item: s.item, compra: c })} />}
+              </td>
               <td data-label="Situação"><SituacaoPedido c={c} /></td>
               <td data-label="Obra" className="txt">{c.obra || <span className="muted">Sem obra</span>}</td>
               {!semFornecedor && <td data-label="Fornecedor" className="txt">{c.fornecedor}</td>}
               <td data-label="Quantidade">{num(c.qtd)} {c.un}</td>
               <td data-label="Preço unitário" className="col-sec">{brlPreco(c.precoUnitario)}</td>
-              <td data-label="Preço líquido">{brlPreco(c.preco)}</td>
-              <td data-label="Valor"><b>{brl(c.valor)}</b></td>
-              <td data-label="Comprador" className="col-sec txt">{c.comprador || '—'}{c.condicaoPagamento && <small className="muted bloco">{c.condicaoPagamento}</small>}</td>
+              <td data-label="Preço líquido">{brlPreco(c.preco)}{c.un && <small className="muted bloco">por {c.un}</small>}</td>
+              <td data-label="Valor"><b>{brlPreco(c.valor)}</b></td>
+              <td data-label="Comprador do pedido" className="col-sec txt">{c.comprador || '—'}{c.condicaoPagamento && <small className="muted bloco">{c.condicaoPagamento}</small>}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <SolicitacaoModal aberta={sc} fechar={() => setSc(null)} />
     </div>
   );
 }

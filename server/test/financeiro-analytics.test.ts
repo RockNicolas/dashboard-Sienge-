@@ -72,6 +72,14 @@ test('geral de tudo: totais, vencidos e saldo bancário', () => {
   assert.equal(d.vencidas[0].saldo, 500);
 });
 
+test('sem obra no filtro, o escopo soma só as obras escolhidas e esconde o saldo bancário', () => {
+  const d = FinanceiroAnalytics.dashboard(dados, { from: '2026-10-01', to: '2026-11-30', obrasIds: ['A'], agrupar: 'mes' }, HOJE);
+  assert.equal(d.resumo.aPagar, 1300);     // 1000 + 60% de 500
+  assert.equal(d.resumo.aReceber, 3000);   // o título da obra B fica de fora
+  assert.equal(d.resumo.saldoBancos, null);
+  assert.deepEqual(d.porObra.map(o => o.obraId), ['A']);
+});
+
 test('filtro por obra aplica o rateio e esconde o saldo bancário', () => {
   const d = FinanceiroAnalytics.dashboard(dados, { from: '2026-10-01', to: '2026-11-30', obraId: 'B', agrupar: 'mes' }, HOJE);
   assert.equal(d.resumo.aPagar, 200);       // 40% de 500
@@ -110,4 +118,11 @@ test('despesas por obra abertas pelo plano financeiro, com o rateio da obra', ()
   ]);
   const soB = FinanceiroAnalytics.dashboard(comPlanos, { from: '2026-10-01', to: '2026-11-30', obraId: 'B', agrupar: 'mes' }, HOJE);
   assert.deepEqual(soB.despesasObra.map(o => o.obraId), ['B']);
+});
+
+test('rateio parcial já guardado: a soma por obra bate com o total (o resto vai para "Sem obra")', async () => {
+  const { partes } = await import('../src/services/financeiro-analytics.service');
+  const l = partes([{ id: 'A', nome: 'Obra A', pct: 60 }]);
+  assert.deepEqual(l.map(x => [x.id, x.nome, Math.round(x.f * 100)]), [['A', 'Obra A', 60], ['', 'Sem obra', 40]]);
+  assert.equal(l.reduce((s, x) => s + x.f, 0), 1);
 });

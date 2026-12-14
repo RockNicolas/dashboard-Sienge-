@@ -126,6 +126,24 @@ test('curva ABC classifica por acumulado e soma 100%', () => {
   assert.equal(d.abc.at(-1)!.acumulado, 100);
 });
 
+test('ranking une fornecedores com o mesmo CNPJ ou o mesmo nome', () => {
+  const cad: FornecedorCadastro[] = [
+    { id: '1', nome: 'ATACADAO DA MADEIRA', fantasia: '', cnpj: '12.345.678/0001-90', cidade: '', telefone: '', email: '', ativo: true },
+    { id: '2', nome: 'ATACADAO DA MADEIRA', fantasia: '', cnpj: '', cidade: '', telefone: '', email: '', ativo: true },
+    { id: '3', nome: 'Outra Loja', fantasia: '', cnpj: '98.765.432/0001-10', cidade: '', telefone: '', email: '', ativo: true },
+  ];
+  const d = AnalyticsService.dashboard(dados([
+    compra({ fornecedorId: '1', fornecedor: 'Fornecedor 1', valor: 100, pedido: '1' }),
+    compra({ fornecedorId: '2', fornecedor: 'Fornecedor 2', valor: 50, pedido: '2' }),
+    compra({ fornecedorId: '3', fornecedor: 'Outra Loja', valor: 40, pedido: '3' }),
+  ], [], cad), F);
+  assert.equal(d.fornecedores.length, 2);
+  assert.equal(d.resumo.fornecedores, 2);
+  assert.deepEqual(d.fornecedores[0].ids.sort(), ['1', '2']);
+  assert.equal(d.fornecedores[0].valor, 150);
+  assert.equal(d.fornecedores[0].cadastro?.cnpj, '12.345.678/0001-90');
+});
+
 test('ranking de fornecedores soma 100% de participação', () => {
   const d = AnalyticsService.dashboard(dados([
     compra({ fornecedorId: 'f1', valor: 300 }), compra({ fornecedorId: 'f2', fornecedor: 'F2', valor: 700 }),

@@ -1,6 +1,5 @@
 import type {
-  Agrupamento, ComparativoResponse, ConfigEntrada, ConfigPublica, ConfigSync, CustosObraResponse, GrupoComparativo, DashboardResponse, EstimativaSync, FinanceiroResponse,
-  ImportConfirmacao, ImportListagem, ImportPreview, ImportResultado, JanelaSync, OpcoesSync, QuotaInfo, Sincronizacao, TesteConexao,
+  Agrupamento, AnaliseObraResponse, ComparativoResponse, ConfigEntrada, ConfigPublica, ConfigSync, CustosObraResponse, DashboardResponse, DetalheItemSC, EstimativaSync, FinanceiroResponse, FontesDados, GrupoComparativo, ImportConfirmacao, ImportListagem, ImportPreview, ImportResultado, JanelaSync, OpcoesSync, OrigemLote, OrigemPedidoItem, QuotaInfo, Sincronizacao, SolicitacaoCompra, TesteConexao,
 } from '@server/types';
 
 export class NaoAutenticado extends Error {}
@@ -32,6 +31,15 @@ export const api = {
     if (f.obra) q.set('obra', f.obra);
     if (forcar) q.set('forcar', '1');
     return req<DashboardResponse>('/api/dashboard?' + q);
+  },
+  /** Gasto, fornecedores e materiais de uma obra; com `comparar`, o porquê da diferença entre duas. */
+  analiseObra: (f: FiltrosUI, comparar: string) => {
+    const q = new URLSearchParams();
+    if (f.from) q.set('from', f.from);
+    if (f.to) q.set('to', f.to);
+    if (f.obra) q.set('obra', f.obra);
+    if (comparar) q.set('comparar', comparar);
+    return req<AnaliseObraResponse>('/api/analise-obra?' + q);
   },
   historico: () => req<Sincronizacao[]>('/api/historico'),
   financeiro: (f: FiltrosUI, agrupar: Agrupamento, forcar = false) => {
@@ -74,6 +82,23 @@ export const api = {
   testarConfig: (c: ConfigEntrada) => req<TesteConexao>('/api/config/testar', json('POST', c)),
   desconectarSienge: () => req<ConfigPublica>('/api/config/conexao', { method: 'DELETE' }),
   quota: () => req<QuotaInfo>('/api/quota'),
+  /** Quando cada fonte do Sienge foi atualizada (tela Origem dos dados). */
+  origem: () => req<FontesDados>('/api/origem'),
+  /** SC de origem de um item de pedido (busca no Sienge uma vez e o painel guarda). */
+  origemPedidoItem: (pedido: string, item: number) =>
+    req<OrigemPedidoItem>(`/api/origem/pedido/${encodeURIComponent(pedido)}/item/${item}`),
+  /** SCs de várias linhas de uma vez (as guardadas não gastam cota). */
+  origemPedidos: (itens: { pedido: string; item: number }[]) => req<OrigemLote>('/api/origem/pedidos', json('POST', { itens })),
+  /** Dados e insumos de uma SC (2 requisições na primeira vez). */
+  solicitacao: (id: string) => req<SolicitacaoCompra>(`/api/origem/solicitacao/${encodeURIComponent(id)}`),
+  /** Apropriação e entregas de um item da SC (2 requisições na primeira vez). */
+  itemSolicitacao: (id: string, item: number) => req<DetalheItemSC>(`/api/origem/solicitacao/${encodeURIComponent(id)}/item/${item}`),
+  anexoSolicitacao: async (id: string, numero: number) => {
+    const r = await fetch(`/api/origem/solicitacao/${encodeURIComponent(id)}/anexo/${numero}`);
+    if (r.status === 401) throw new NaoAutenticado();
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro ?? r.statusText);
+    return { blob: await r.blob(), cabecalho: r.headers.get('Content-Disposition') };
+  },
   /** O que puxar do Sienge: escolha salva + obras que o usuário de API enxerga. */
   sincronizacao: () => req<OpcoesSync>('/api/sincronizacao'),
   /** Cota que as escolhas gastam (mudar o período lista os pedidos de novo no Sienge). */

@@ -9,6 +9,7 @@ import type {
   TituloInfo,
 } from '../types';
 import { ConfigService, type SiengeCfg } from './config.service';
+import { FinanceiroModel } from '../models/FinanceiroModel';
 import { QuotaService } from './quota.service';
 import { bulkUrl, get, listarTudo } from './sienge.service';
 
@@ -25,6 +26,20 @@ const id = (v: unknown) => (v == null ? '' : String(v));
 const lista = (v: unknown): Raw[] => (Array.isArray(v) ? v : []);
 const somar = (xs: Raw[], campo: string) => xs.reduce((s, x) => s + num(x[campo]), 0);
 const ultimaData = (xs: Raw[]) => xs.map(x => dia(x.paymentDate)).filter(Boolean).sort().at(-1) ?? null;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+// Baixas que não movem dinheiro: a previsão substituída pela nota, o título cancelado, devolvido ou distratado e o abatimento de
+// adiantamento (o dinheiro já saiu no próprio adiantamento). Contar essas baixas somaria a mesma despesa duas vezes.
+const BAIXA_SEM_DINHEIRO = /substitui|cancelamento|abatimento de adiantamento|devolu|distrato/i;
+function baixas(parcela: Raw, lancamentos: Raw[]) {
+  const semDinheiro = (x: Raw) => BAIXA_SEM_DINHEIRO.test(txt(x.operationTypeName));
+  const reais = lancamentos.filter(x => !semDinheiro(x));
+  return {
+    valor: r2(Math.max(0, num(parcela.originalAmount) - somar(lancamentos.filter(semDinheiro), 'netAmount'))),
+    reais,
+    dinheiro: r2(somar(reais, 'netAmount')),
+  };
+}
 
 function situacao(saldo: number, vencimento: string, hoje: string): SituacaoParcela {
   if (saldo <= 0.005) return 'quitada';
@@ -39,7 +54,18 @@ const documento = (r: Raw, numero = r.documentNumber) => [txt(r.documentIdentifi
 const centrosCusto = (categorias: Raw[]) => rateio(categorias, 'costCenterId', 'costCenterName', 'financialCategoryRate');
 
 // Obra: usa a apropriação por obra quando o Sienge manda; senão o centro de custo (no Sienge cada obra costuma ter o seu).
-const obrasOuCentros = (obras: Rateio[], categorias: Raw[]) => (obras.length ? obras : centrosCusto(categorias));
+// Apropriação por obra parcial (ex.: 60% em obras e 40% no ADM central): o que falta entra pelos centros de custo que
+// não são obra; se eles não fecharem a conta, como "Sem obra" — assim a soma por obra bate com o total do título.
+function obrasOuCentros(obras: Rateio[], categorias: Raw[]): Rateio[] {
+  const centros = centrosCusto(categorias);
+  if (!obras.length) return centros;
+  const soma = obras.reduce((s, o) => s + o.pct, 0);
+  if (soma <= 0 || soma >= 99.99) return obras;
+  const falta = 100 - soma;
+  const resto = centros.filter(c => !obras.some(o => o.id === c.id));
+  const somaResto = resto.reduce((s, c) => s + c.pct, 0);
+  return Math.abs(somaResto - falta) < 0.5 ? [...obras, ...resto] : [...obras, { id: '', nome: 'Sem obra', pct: falta }];
+}
 
 // cada linha de categoria do Sienge já junta centro de custo + plano financeiro + percentual
 const apropriacoes = (categorias: Raw[]): Apropriacao[] => categorias.map(c => ({
@@ -69,13 +95,15 @@ function parcelaBase(r: Raw, categorias: Raw[], obras: Rateio[], hoje: string) {
 }
 
 export function normalizarContaPagar(r: Raw, hoje: string): ContaPagar {
-  const pagamentos = lista(r.payments);
+  const b = baixas(r, lista(r.payments));
   const obras = rateio(lista(r.buildingsCosts), 'buildingId', 'buildingName', 'rate');
   return {
     ...parcelaBase(r, lista(r.paymentsCategories), obras, hoje),
     credorId: id(r.creditorId), credor: txt(r.creditorName),
-    pago: somar(pagamentos, 'netAmount'),
-    ultimoPagamento: ultimaData(pagamentos),
+    valor: b.valor,
+    previsao: r.forecastDocument === 'S',
+    pago: b.dinheiro,
+    ultimoPagamento: ultimaData(b.reais),
     autorizada: r.authorizationStatus === 'S',
   };
 }
@@ -89,12 +117,14 @@ const ORIGENS_RECEBER: Record<string, string> = {
 
 // O /income não traz apropriação por obra: a obra sai do centro de custo das categorias (confirmar no tenant).
 export function normalizarContaReceber(r: Raw, hoje: string): ContaReceber {
-  const recebimentos = lista(r.receipts);
+  const b = baixas(r, lista(r.receipts));
   return {
     ...parcelaBase(r, lista(r.receiptsCategories), [], hoje),
     clienteId: id(r.clientId), cliente: txt(r.clientName),
-    recebido: somar(recebimentos, 'netAmount'),
-    ultimoRecebimento: ultimaData(recebimentos),
+    valor: b.valor,
+    previsao: r.documentForecast === 'S' || r.forecastDocument === 'S',
+    recebido: b.dinheiro,
+    ultimoRecebimento: ultimaData(b.reais),
     inadimplencia: txt(r.defaulterSituation),
     unidade: txt(r.mainUnit),
     origem: ORIGENS_RECEBER[txt(r.originId)] ?? txt(r.originId),
@@ -228,11 +258,20 @@ export const FinanceiroService = {
     await tentar('Caixa e bancos', 'movimentos', () => this.movimentos(j.movDe, j.movAte, cfg));
     await tentar('Contas correntes', 'contas', () => this.contasCorrentes(cfg));
     await tentar('Saldos', 'saldos', () => this.saldos(j.movAte, cfg));
+    // títulos: a 1ª vez busca a janela toda; depois só os emitidos desde a última sincronização (com 7 dias de folga),
+    // porque a observação e o valor total do título não mudam — e cada página custa 1 requisição REST
+    const ultimaSync = FinanceiroModel.ultima();
+    const desde = ultimaSync && FinanceiroModel.idsTitulos('titulo').size
+      ? new Date(new Date(ultimaSync).getTime() - 7 * 864e5).toISOString().slice(0, 10) : j.titDe;
     if (QuotaService.disponivel() >= FOLGA_REST_TITULOS)
-      await tentar('Títulos a pagar (observação e valor total)', 'titulos', () => this.titulos(j.titDe, j.titAte, cfg));
+      await tentar('Títulos a pagar (observação e valor total)', 'titulos', () => this.titulos(desde > j.titDe ? desde : j.titDe, j.titAte, cfg));
     else erros.push('Títulos a pagar (observação e valor total): cota REST do dia baixa, fica para a próxima sincronização');
     if (dados.receber?.length)
-      await tentar('Títulos a receber (observação)', 'titulosReceber', () => this.titulosReceber(dados.receber!.map(r => r.clienteId), cfg));
+      await tentar('Títulos a receber (observação)', 'titulosReceber', () => {
+        // o Sienge só lista títulos a receber por cliente: busca só os clientes com algum título que ainda não está guardado
+        const conhecidos = FinanceiroModel.idsTitulos('titulo-receber');
+        return this.titulosReceber(dados.receber!.filter(r => !conhecidos.has(r.tituloId)).map(r => r.clienteId), cfg);
+      });
     return { dados, erros };
   },
 

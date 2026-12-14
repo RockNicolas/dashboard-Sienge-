@@ -8,6 +8,7 @@ import { ConfigModel } from '../models/ConfigModel';
 import { DadosModel } from '../models/DadosModel';
 import { FornecedorModel } from '../models/FornecedorModel';
 import { ObraInsumosModel } from '../models/ObraInsumosModel';
+import { OrigemModel } from '../models/OrigemModel';
 import { PedidoItensModel } from '../models/PedidoItensModel';
 import { UsoApiModel } from '../models/UsoApiModel';
 import { PLANOS, planoPorId, planoPorLimite } from './planos';
@@ -115,6 +116,7 @@ export const ConfigService = {
     PedidoItensModel.limpar();
     FornecedorModel.limpar();
     ObraInsumosModel.limpar();
+    OrigemModel.limpar();
   },
 
   /** Aplica campos do formulário sobre a configuração salva, sem gravar (usado no "Testar conexão"). */
