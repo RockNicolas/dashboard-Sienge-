@@ -46,8 +46,12 @@
 }
 
 * { box-sizing: border-box; }
-/* tamanho-base: 15px até notebook, cresce pouco em telas grandes (16px em 1920, 18px no máximo) — compacto em todas */
-html { font-size: clamp(15px, 11.5px + 0.25vw, 18px); }
+/* Notebook e 1920 ficam mais compactos. O monitor largo (34", ~3400px) mantém 18px. */
+html { font-size: 14px; }
+@media (min-width: 1680px) { html { font-size: 14.5px; } }
+@media (min-width: 1920px) { html { font-size: 15px; } }
+@media (min-width: 2400px) { html { font-size: 16.5px; } }
+@media (min-width: 3000px) { html { font-size: 18px; } }
 html, body, #root { height: 100%; }
 body { margin: 0; font: 0.875rem/1.5 Inter, system-ui, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
@@ -157,14 +161,14 @@ button.sec.perigo:hover { border-color: var(--neg); }
   .kpis[data-n] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .card .kpis { margin-top: 0.75rem; }
-.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.6875rem 0.875rem; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.6875rem 0.875rem; box-shadow: var(--shadow); position: relative; overflow: hidden; container-type: inline-size; }
 .kpi::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 0.1875rem; background: var(--accent, var(--serie-1)); }
 /* cards de informação: alternam as cores de série; os de status usam a cor do nível (abaixo) */
 .kpis > .kpi:nth-child(3n+2) { --accent: var(--serie-2); } .kpis > .kpi:nth-child(3n) { --accent: var(--serie-3); }
 .kpi.st-bom { --accent: var(--bom); } .kpi.st-melhorar { --accent: var(--melhorar-forte); } .kpi.st-atencao { --accent: var(--atencao); } .kpi.st-ruim { --accent: var(--ruim); }
 .kpi.st-atencao, .kpi.st-ruim { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
 .kpi small:first-child { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.7188rem; font-weight: 500; }
-.kpi b { display: block; font-size: 1.375rem; font-weight: 700; letter-spacing: -.02em; margin: 1px 0; font-variant-numeric: tabular-nums; }
+.kpi b { display: block; font-size: clamp(1rem, 11cqi, 1.375rem); font-weight: 700; letter-spacing: -.02em; margin: 1px 0; font-variant-numeric: tabular-nums; }
 .kpi small:last-child { color: var(--muted); font-size: 0.6875rem; }
 .cv { position: relative; height: var(--cv-h); }
 .cv.alto { height: var(--cv-alto); }
@@ -233,6 +237,26 @@ button.mais { margin-top: 0.75rem; }
 .login .brand small { color: var(--muted); }
 .login button { padding: 0.6875rem; margin-top: 0.25rem; }
 
+/* ---------- densidade: 1920 e notebook (o ultrawide acima de 1920 não entra aqui) ---------- */
+@media (max-width: 1920px) {
+  .side { padding: 0.75rem 0.6rem; }
+  .brand { padding-bottom: 0.65rem; }
+  .side nav a { padding: 0.4rem 0.5rem; font-size: 0.8125rem; white-space: nowrap; }
+  .nav-secao { padding: 0.6rem 0.6rem 0.15rem; }
+  .top { gap: 0.4rem; padding-top: 0.45rem; padding-bottom: 0.45rem; }
+  .top h1 { font-size: 1.05rem; }
+  .filtros .f-obra { flex-basis: 22rem; }
+  main { padding: 0.75rem clamp(0.7rem, 1.2vw, 1.15rem) 1.15rem; }
+  .card { padding: 0.7rem 0.8rem; margin-bottom: 0.625rem; }
+  .card > h2 { margin-bottom: 0.4rem; }
+  .cols, .stack { gap: 0.625rem; }
+  .cols { margin-bottom: 0.625rem; }
+  .cols > * { flex-basis: 22rem; }
+  .cols > .largo { flex-basis: 36rem; }
+  .kpis { gap: 0.45rem; margin-bottom: 0.625rem; }
+  .kpi { padding: 0.45rem 0.65rem; }
+  .grid2 { gap: 0.75rem; }
+}
 /* ---------- responsivo / impressão ---------- */
 @media (max-width: 1100px) {
   .app { grid-template-columns: 4.25rem 1fr; }
@@ -339,6 +363,40 @@ button.mais { margin-top: 0.75rem; }
   th, td { padding: 0.5rem 0.55rem; }
   .seg { flex-wrap: wrap; }
   .busca input { flex-basis: 100%; max-width: none; }
+}
+/* Monitor de 20" (1920×1080) e notebook: o gráfico não come metade da altura.
+   O ultrawide (mais largo que 1920 e mais alto que 1200) fica com a altura original. */
+@media (max-width: 1920px), (max-height: 1200px) {
+  :root {
+    --cv-h: clamp(10rem, 26vh, 16rem);
+    --cv-alto: clamp(12rem, 32vh, 20rem);
+  }
+  .grid2 .cv { height: clamp(11rem, 26vh, 18rem); }
+  .cv, .cols > .card > .cv { max-height: min(16rem, 32vh); }
+  .cv.alto, .cols > .card > .cv.alto { max-height: min(20rem, 38vh); }
+  .cols > .card > .cv { flex-basis: min(var(--cv-h), 16rem, 32vh); }
+  .cols > .card > .cv.alto { flex-basis: min(var(--cv-alto), 20rem, 38vh); }
+}
+@media (max-height: 820px) {
+  :root {
+    --cv-h: clamp(8.5rem, 22vh, 12.5rem);
+    --cv-alto: clamp(10rem, 28vh, 15rem);
+  }
+  .grid2 .cv { height: clamp(9rem, 24vh, 13.5rem); }
+  .cv, .cols > .card > .cv { max-height: min(12.5rem, 28vh); }
+  .cv.alto, .cols > .card > .cv.alto { max-height: min(15rem, 34vh); }
+  .cols > .card > .cv { flex-basis: min(var(--cv-h), 12.5rem, 28vh); }
+  .cols > .card > .cv.alto { flex-basis: min(var(--cv-alto), 15rem, 34vh); }
+  main { padding-top: 0.55rem; padding-bottom: 0.85rem; }
+  .top { padding-top: 0.35rem; padding-bottom: 0.35rem; }
+}
+@media (max-height: 820px) and (min-width: 761px) {
+  .side { padding: 0.45rem 0.5rem; }
+  .brand { padding-bottom: 0.35rem; }
+  .side nav a { padding: 0.26rem 0.45rem; }
+  .nav-secao { padding: 0.35rem 0.5rem 0.05rem; }
+  .side-status { padding-top: 0.35rem; gap: 0.25rem; }
+  .side-foot { padding-top: 0.35rem; gap: 0.3rem; }
 }
 .so-impressao { display: none; }
 @media print {

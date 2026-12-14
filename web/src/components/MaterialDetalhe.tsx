@@ -46,8 +46,8 @@ export default function MaterialDetalhe({ m, compras, cortado }: { m: HistoricoM
       <Kpis>
         <Kpi titulo="Último preço" valor={brlPreco(m.ultimoPreco)} sub={`${dataBR(m.ultimaData)} · ${m.ultimoFornecedor}`} />
         <Kpi titulo="Preço médio" valor={brlPreco(m.precoMedio)} sub={`por ${m.un} (média ponderada)`} />
-        <Kpi titulo="Menor preço" valor={brlPreco(m.precoMin)} sub={quemVendeu(m.precoMin) || '—'} />
-        <Kpi titulo="Maior preço" valor={brlPreco(m.precoMax)} sub={quemVendeu(m.precoMax) || '—'} />
+        <Kpi titulo="Menor preço pago" valor={brlPreco(m.precoMin)} sub={quemVendeu(m.precoMin) || '—'} />
+        <Kpi titulo="Maior preço pago" valor={brlPreco(m.precoMax)} sub={quemVendeu(m.precoMax) || '—'} />
         <Kpi titulo="Variação de preço" valor={pct(m.variacao)} sub="do menor ao maior preço pago" status={m.compras > 1 ? statusVariacaoPreco(m.variacao) : null} />
         <Kpi titulo="Total comprado" valor={brl(m.valor)} sub={`${num(m.qtd)} ${m.un} em ${m.compras} compras`} />
       </Kpis>

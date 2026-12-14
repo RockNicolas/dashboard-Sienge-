@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import type { Compra } from '@server/types';
-import { brlPreco, dataBR, num, SITUACAO_PEDIDO } from '../lib/format';
+import { brlPreco, dataBR, num, SITUACAO_PEDIDO, pct } from '../lib/format';
 import { OrigemPedido, useOrigens } from './OrigemPedido';
 import SolicitacaoModal, { type SolicitacaoAberta } from './SolicitacaoModal';
 import { CodInsumo } from './ui';
+
+/** Quanto o preço líquido (o pago) ficou acima ou abaixo do unitário do pedido; '' quando são iguais. */
+const ajuste = (c: { preco: number; precoUnitario: number }) => {
+  const d = c.precoUnitario ? Math.round((c.preco / c.precoUnitario - 1) * 1000) / 10 : 0;
+  return d ? `${pct(Math.abs(d))} ${d > 0 ? 'acima' : 'abaixo'} do unitário` : '';
+};
 
 /** Situação do pedido (status do Sienge) + avisos de autorização e atraso. */
 export function SituacaoPedido({ c }: { c: Compra }) {
@@ -63,7 +69,10 @@ export function TabelaItens({ linhas, limite, semMaterial, semFornecedor }: {
               {!semFornecedor && <td data-label="Fornecedor" className="txt">{c.fornecedor}</td>}
               <td data-label="Quantidade">{num(c.qtd)} {c.un}</td>
               <td data-label="Preço unitário" className="col-sec">{brlPreco(c.precoUnitario)}</td>
-              <td data-label="Preço líquido">{brlPreco(c.preco)}{c.un && <small className="muted bloco">por {c.un}</small>}</td>
+              <td data-label="Preço líquido">
+                {brlPreco(c.preco)}{c.un && <small className="muted bloco">por {c.un}</small>}
+                {ajuste(c) && <small className="muted bloco" title="O Sienge informa o preço unitário e o líquido; o valor pago é quantidade × preço líquido.">{ajuste(c)}</small>}
+              </td>
               <td data-label="Valor"><b>{brlPreco(c.valor)}</b></td>
               <td data-label="Comprador do pedido" className="col-sec txt">{c.comprador || '—'}{c.condicaoPagamento && <small className="muted bloco">{c.condicaoPagamento}</small>}</td>
             </tr>
