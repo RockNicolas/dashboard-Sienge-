@@ -6,6 +6,8 @@ import ComprasPage from './pages/ComprasPage';
 import FornecedoresPage from './pages/FornecedoresPage';
 import CustosObraPage from './pages/CustosObraPage';
 import ResultadoObraPage from './pages/ResultadoObraPage';
+import MedicoesPage from './pages/MedicoesPage';
+import GastoRetornoPage from './pages/GastoRetornoPage';
 import ComparativosPage from './pages/ComparativosPage';
 import AnaliseObraPage from './pages/AnaliseObraPage';
 import ConfigPage from './pages/ConfigPage';
@@ -29,11 +31,13 @@ import ErroPage from './pages/ErroPage';
 // Configurações fica no rodapé do menu (não é um módulo).
 export const MENU: { to: string; label: string; icone: string; end?: boolean; secao?: string }[] = [
   { to: '/', label: 'Visão geral', icone: 'home', end: true },
+  { to: '/gasto-retorno', label: 'Gasto × Retorno', icone: 'money' },
   { to: '/analise-obra', label: 'Análise da obra', icone: 'lupa' },
   { to: '/comparativos', label: 'Comparativos', icone: 'compare' },
   { to: '/compras', label: 'Histórico de compras', icone: 'clock', secao: 'Suprimentos' },
   { to: '/fornecedores', label: 'Fornecedores', icone: 'truck' },
   { to: '/custos-obra', label: 'Custos por obra', icone: 'building' },
+  { to: '/medicoes', label: 'Medições', icone: 'ruler' },
   { to: '/resultado-obra', label: 'Resultado da obra', icone: 'chart' },
   // { to: '/comprado-consumido', label: 'Comprado × Consumido', icone: 'compare', secao: 'Compras e consumo' },
   // { to: '/material', label: 'Consumo de material', icone: 'box' },
@@ -59,11 +63,13 @@ export const router = createBrowserRouter([
     errorElement: <ErroPage />,
     children: [
       { index: true, element: <GeralPage /> },
+      { path: 'gasto-retorno', element: <GastoRetornoPage /> },
       { path: 'analise-obra', element: <AnaliseObraPage /> },
       { path: 'comparativos', element: <ComparativosPage /> },
       { path: 'compras', element: <ComprasPage /> },
       { path: 'fornecedores', element: <FornecedoresPage /> },
       { path: 'custos-obra', element: <CustosObraPage /> },
+      { path: 'medicoes', element: <MedicoesPage /> },
       { path: 'resultado-obra', element: <ResultadoObraPage /> },
       { path: 'configuracoes', element: <ConfigPage /> },
       { path: 'origem-dados', element: <OrigemPage /> },

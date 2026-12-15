@@ -11,6 +11,7 @@ import { MENU, OUTRAS_TELAS } from '../routes';
 const ICONES: Record<string, string> = {
   home: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   lupa: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
+  ruler: 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
   compare: 'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',
   box: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v9',
   truck: 'M1 6h13v10H1zM14 9h4l3 3v4h-7M6 19.5a1.5 1.5 0 1 0 .01 0M18 19.5a1.5 1.5 0 1 0 .01 0',
@@ -43,7 +44,7 @@ function PilulaCota({ q }: { q: { usadas: number; limite: number; pct: number } 
 
 function Topo() {
   const { pathname } = useLocation();
-  const { dados, filtros, aplicar, atualizar, carregando } = useDashboard();
+  const { dados, filtros, aplicar, atualizar, carregando, ultimoAviso } = useDashboard();
   // '' = período padrão de cada tela; os campos mostram o período que o servidor usou (padrão: últimos 12 meses)
   const [f, setF] = useState(filtros);
   useEffect(() => setF(filtros), [filtros]);
@@ -61,7 +62,7 @@ function Topo() {
   const obraNome = dados?.obrasDisponiveis.find(o => o.id === filtros.obra)?.nome;
   const [exportar, setExportar] = useState(false);
   // Comparativos escolhe o período no próprio seletor (semanal/mensal/anual): ali só a obra vale
-  const usaPeriodo = !pathname.startsWith('/comparativos');
+  const usaPeriodo = !pathname.startsWith('/comparativos') && !pathname.startsWith('/medicoes'); // medições: sempre todas as datas
   const titulo = MENU.find(m => (m.end ? pathname === m.to : pathname.startsWith(m.to)))?.label
     ?? Object.entries(OUTRAS_TELAS).find(([to]) => pathname.startsWith(to))?.[1] ?? '';
 
@@ -82,6 +83,11 @@ function Topo() {
           )}
         </div>
         <div className="top-acoes">
+          {ultimoAviso && (
+            <span className="ao-vivo" title="O Sienge avisou (webhook) que houve mudança e o painel já atualizou sozinho">
+              ● Sienge avisou · {new Date(ultimoAviso.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
           <button className="sec" onClick={atualizar} title="Busca de novo no Sienge: compras, insumos da obra e financeiro">↻ Sienge</button>
           <button className="exportar" onClick={() => setExportar(true)} title="Exportar relatório em PDF ou Excel">
             <Icone nome="download" />Exportar

@@ -7,7 +7,7 @@ import { useDashboard } from './useDashboard';
 /** Custos por obra (Insumos da Obra do Sienge) com os filtros globais de período e obra. */
 export function useCustosObra() {
   const nav = useNavigate();
-  const { filtros, versao } = useDashboard();
+  const { filtros, versao, novidades } = useDashboard();
   const [dados, setDados] = useState<CustosObraResponse | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -27,7 +27,7 @@ export function useCustosObra() {
       })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
-  }, [filtros, versao, nav]);
+  }, [filtros, versao, novidades, nav]);
 
   return { dados, erro, carregando };
 }

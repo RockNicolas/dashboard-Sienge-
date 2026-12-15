@@ -1,5 +1,5 @@
 import type {
-  Agrupamento, AnaliseObraResponse, ComparativoResponse, ConfigEntrada, ConfigPublica, ConfigSync, CustosObraResponse, DashboardResponse, DetalheItemSC, EstimativaSync, FinanceiroResponse, FontesDados, GrupoComparativo, ImportConfirmacao, ImportListagem, ImportPreview, ImportResultado, JanelaSync, OpcoesSync, OrigemLote, OrigemPedidoItem, QuotaInfo, Sincronizacao, SolicitacaoCompra, TesteConexao,
+  Agrupamento, AnaliseObraResponse, ComparativoResponse, ConfigEntrada, ContratosObraResponse, ConfigPublica, ConfigSync, GastoRetornoResponse, MedicoesResponse, CustosObraResponse, DashboardResponse, DetalheItemSC, EstimativaSync, FinanceiroResponse, FontesDados, GrupoComparativo, ImportConfirmacao, ImportListagem, ImportPreview, ImportResultado, JanelaSync, OpcoesSync, OrigemLote, OrigemPedidoItem, QuotaInfo, Sincronizacao, SolicitacaoCompra, TesteConexao,
 } from '@server/types';
 
 export class NaoAutenticado extends Error {}
@@ -64,6 +64,27 @@ export const api = {
     if (f.obra) q.set('obra', f.obra);
     if (forcar) q.set('forcar', '1');
     return req<CustosObraResponse>('/api/custos-obra?' + q);
+  },
+  /** Quanto cada obra gastou e trouxe (visão da diretoria); com obra, o detalhe dela. */
+  gastoRetorno: (f: FiltrosUI) => {
+    const q = new URLSearchParams();
+    if (f.from) q.set('from', f.from);
+    if (f.to) q.set('to', f.to);
+    if (f.obra) q.set('obra', f.obra);
+    return req<GastoRetornoResponse>('/api/gasto-retorno?' + q);
+  },
+  /** Medições de contratos (cliente e fornecedores) das obras escolhidas; com `obra`, só dela. */
+  medicoes: (obra: string, forcar = false) => {
+    const q = new URLSearchParams();
+    if (obra) q.set('obra', obra);
+    if (forcar) q.set('forcar', '1');
+    return req<MedicoesResponse>('/api/medicoes?' + q);
+  },
+  /** Contratos do Suprimentos e medições de uma obra. */
+  contratosObra: (obra: string, forcar = false) => {
+    const q = new URLSearchParams({ obra });
+    if (forcar) q.set('forcar', '1');
+    return req<ContratosObraResponse>('/api/contratos-obra?' + q);
   },
   /** Relatório em Excel (gerado no servidor). Devolve o arquivo e o nome sugerido. */
   exportarExcel: async (f: FiltrosUI, secoes: string[], graficos: boolean) => {

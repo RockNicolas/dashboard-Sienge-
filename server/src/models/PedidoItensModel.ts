@@ -33,6 +33,12 @@ export const PedidoItensModel = {
     return out;
   },
 
+  /** Esquece os itens destes pedidos (o Sienge avisou que mudaram): a próxima sincronização baixa de novo. */
+  remover(pedidos: string[]): void {
+    const q = db.prepare('DELETE FROM pedido_itens WHERE pedido = ?');
+    pedidos.forEach(p => q.run(p));
+  },
+
   limpar(): void {
     db.exec('DELETE FROM pedido_itens');
   },

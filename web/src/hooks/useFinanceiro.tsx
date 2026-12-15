@@ -12,7 +12,7 @@ const lerAgrupar = (): Agrupamento => {
 /** Dados do módulo financeiro com os filtros globais (período e obra) + agrupamento mensal/semanal. */
 export function useFinanceiro() {
   const nav = useNavigate();
-  const { filtros, versao } = useDashboard();
+  const { filtros, versao, novidades } = useDashboard();
   const [agrupar, setAgruparEstado] = useState<Agrupamento>(lerAgrupar);
   const [dados, setDados] = useState<FinanceiroResponse | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function useFinanceiro() {
         else if (vivo) setErro((e as Error).message);
       });
     return () => { vivo = false; };
-  }, [filtros, agrupar, versao, nav]);
+  }, [filtros, agrupar, versao, novidades, nav]);
 
   const setAgrupar = (a: Agrupamento) => {
     setAgruparEstado(a);

@@ -27,6 +27,9 @@ const avisos = new Map<string, string | null>(); // "de|ate" -> aviso da última
 let finEmAndamento: Promise<string | null> | null = null;
 let finTentativa = 0;          // evita repetir tentativas que falharam a cada clique
 let finAviso: string | null = null;
+let finSujo = false;           // webhook avisou que o financeiro mudou no Sienge
+// Entre duas buscas do financeiro motivadas por webhook: a cota bulk-data é pequena e as notificações chegam em rajada.
+const FIN_MIN_WEBHOOK_MS = 60 * 60_000;
 
 export interface Resultado { dados: Dados; aviso: string | null }
 export interface ResultadoFinanceiro { dados: DadosFinanceiros; aviso: string | null; atualizado: string | null }
@@ -57,6 +60,15 @@ export const SyncService = {
     avisos.clear();
     finTentativa = 0;
     finAviso = null;
+  },
+
+  /**
+   * O Sienge avisou por webhook que algo mudou. Compras: esquece o "já sincronizei" para a próxima consulta buscar de novo.
+   * Financeiro: a busca é bulk-data (cota de 10/dia no Free), então só vale de novo se a última passou de FIN_MIN_WEBHOOK_MS.
+   */
+  marcarDesatualizado(modulos: { compras?: boolean; financeiro?: boolean }): void {
+    if (modulos.compras) { sincronizado.clear(); avisos.clear(); }
+    if (modulos.financeiro) finSujo = true;
   },
 
   async obterDados(de: string, ate: string, forcar = false): Promise<Resultado> {
@@ -127,10 +139,13 @@ export const SyncService = {
     const limiteBulk = QuotaService.info().bulkLimite * PARTE_BULK_FINANCEIRO;
     const intervalo = Math.max(env.cacheMs, limiteBulk ? (24 * 3600_000 * BULK_POR_SYNC) / limiteBulk : 0);
     const ultima = FinanceiroModel.ultima();
-    const venceu = !ultima || Date.now() - new Date(ultima).getTime() > intervalo;
+    const idade = ultima ? Date.now() - new Date(ultima).getTime() : Infinity;
+    const venceu = idade > intervalo;
+    const avisadoPeloSienge = finSujo && idade > FIN_MIN_WEBHOOK_MS;
 
-    if ((forcar || venceu) && Date.now() - finTentativa > 60_000) {
+    if ((forcar || venceu || avisadoPeloSienge) && Date.now() - finTentativa > 60_000) {
       finTentativa = Date.now();
+      finSujo = false;
       if (!finEmAndamento) {
         finEmAndamento = (async () => {
           if (QuotaService.disponivelBulk() < BULK_POR_SYNC)

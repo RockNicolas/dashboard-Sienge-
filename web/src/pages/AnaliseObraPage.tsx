@@ -3,6 +3,7 @@ import { Bar } from 'react-chartjs-2';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AnaliseObraResponse, DetalheObra, DiferencaObras, MaterialDiferenca, MedidoCusto, ObraResumo } from '@server/types';
 import { api, NaoAutenticado } from '../api/client';
+import ContratosObra from '../components/ContratosObra';
 import FornecedorDetalhe from '../components/FornecedorDetalhe';
 import Modal from '../components/Modal';
 import { Card, CodInsumo, Grafico, Kpi, Kpis, MostrarMais, NomeLink, Tabela } from '../components/ui';
@@ -270,6 +271,9 @@ function Obra({ a, b, dif }: { a: DetalheObra; b: DetalheObra | null; dif: Difer
 
       {a.medicao && <MedidoECusto obra={a.obra} m={a.medicao} />}
       {b && b.medicao && <MedidoECusto obra={b.obra} m={b.medicao} />}
+
+      <ContratosObra obraId={a.obraId} obra={a.obra} />
+      {b && <ContratosObra obraId={b.obraId} obra={b.obra} />}
 
       {b && dif && <PorQue key={`${a.obraId}-${b.obraId}`} a={a} b={b} d={dif} />}
 

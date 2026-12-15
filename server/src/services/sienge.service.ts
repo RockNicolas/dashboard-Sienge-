@@ -82,6 +82,9 @@ const guardar = (k: string, pedidos: Raw[]) => {
   for (const [chave, v] of listasPedidos) if (!fresca(v.em)) listasPedidos.delete(chave);
 };
 
+/** Esquece as listas de pedidos guardadas: o Sienge avisou (webhook) que algo mudou, então a próxima busca lista de novo. */
+export const esquecerListas = () => { listasPedidos.clear(); totalPedidos.clear(); };
+
 /** Quantos pedidos o período tem em todas as obras (null se ainda não listou). */
 export const totalDoPeriodo = (cfg: SiengeCfg, de: string, ate: string) => totalPedidos.get(chaveLista(cfg, de, ate)) ?? null;
 

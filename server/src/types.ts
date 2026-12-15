@@ -803,3 +803,151 @@ export interface AnaliseObraResponse {
   comparada: DetalheObra | null;
   diferenca: DiferencaObras | null;
 }
+
+// ---------- Webhooks do Sienge e atualização ao vivo ----------
+
+/** Parte do painel que o evento do Sienge afeta. */
+export type ModuloAfetado = 'compras' | 'solicitacoes' | 'financeiro' | 'fornecedores' | 'orcamento' | 'contratos';
+
+/** Aviso enviado ao navegador pelo canal ao vivo (SSE `/api/eventos`). */
+export interface AvisoAoVivo {
+  tipo: 'dados';
+  modulos: ModuloAfetado[];
+  eventos: number;   // quantos webhooks foram juntados neste aviso
+  em: string;        // ISO
+}
+
+export interface WebhookStatus {
+  /** Caminho que o Sienge deve chamar (a URL pública = endereço do painel + este caminho). */
+  caminho: string;
+  cadastrado: boolean;
+  hookId: string;
+  url: string;
+  eventos: string[];
+  eventosDisponiveis: string[];
+  resumo: { pendentes: number; erros: number; ultimas24h: number; ultimo: string | null };
+  recentes: { id: string; recebido: string; evento: string; status: string; erro: string | null }[];
+  navegadoresConectados: number;
+}
+
+// ---------- Contratos e medições do Suprimentos (supply-contracts) ----------
+
+/** CONTRACTOR = a empresa contrata (custo: subempreiteiros, serviços); CONTRACTED = a empresa é contratada (receita, do cliente). */
+export type LadoContrato = 'fornecedor' | 'cliente';
+
+export interface ContratoObra {
+  chave: string;                // "documento/número" — identifica o contrato no Sienge
+  documento: string; numero: string;
+  lado: LadoContrato;
+  parteId: string; parte: string;   // fornecedor (custo) ou cliente (receita)
+  objeto: string;
+  situacao: 'pendente' | 'em medição' | 'totalmente medido' | 'concluído' | 'rescindido';
+  autorizado: boolean;
+  data: string; inicio: string; fim: string;
+  valor: number;                // mão de obra + material do contrato (soma de TODAS as obras dele)
+  obrasDoContrato: number;      // em quantas obras o contrato vale; >1 = o valor não é só desta obra
+  medido: number;               // medições desta obra: "total a liberar" (valor bruto, o da nota)
+  liquido: number;              // medições desta obra: total líquido (depois de retenções)
+  medicoes: number;
+  ultimaMedicao: string | null;
+  pct: number | null;           // medido ÷ valor, em %; só quando o contrato é só desta obra
+  aMedir: number | null;        // valor − medido; só quando o contrato é só desta obra
+}
+
+export interface MedicaoContrato {
+  contrato: string;             // chave do contrato
+  numero: number;
+  data: string; vencimento: string;
+  maoDeObra: number; material: number;
+  bruto: number;                // total a liberar
+  liquido: number;
+  autorizada: boolean; liberada: boolean; finalizada: boolean;
+  observacao: string; responsavel: string;
+  /** Medição ao cliente: "emitida" se há nota a receber do mesmo valor nesta obra, "sem nota" se não (conferido pelo valor). */
+  nota: 'emitida' | 'sem nota' | null;
+}
+
+export interface ResumoContratos {
+  contratos: number;
+  valor: number;                // só dos contratos que são só desta obra
+  medido: number;               // todas as medições desta obra
+  aMedir: number;               // só dos contratos que são só desta obra
+  contratosMultiObra: number;
+}
+
+export interface ContratosObraResponse {
+  disponivel: boolean;          // false = demonstração ou sem obra escolhida
+  aviso: string | null;
+  obraId: string; obra: string;
+  atualizado: string | null;
+  fornecedores: ResumoContratos;
+  clientes: ResumoContratos & { semNota: number; semNotaValor: number };
+  contratos: ContratoObra[];
+  medicoes: MedicaoContrato[];
+}
+
+// ---------- Tela "Medições": todas as obras juntas ----------
+
+export interface MedicaoLinha extends MedicaoContrato {
+  obraId: string; obra: string;
+  lado: LadoContrato;
+  parte: string;                // fornecedor (custo) ou cliente (receita)
+  contratoNumero: string;
+  objeto: string;
+}
+
+export interface MedicoesResponse {
+  disponivel: boolean;          // false = demonstração
+  aviso: string | null;
+  obras: { obraId: string; obra: string; atualizado: string | null }[];
+  cliente: { medicoes: number; bruto: number; liquido: number; semNota: number; semNotaValor: number };
+  fornecedor: { medicoes: number; bruto: number; liquido: number };
+  mensal: { periodo: string; cliente: number; fornecedor: number }[];   // AAAA-MM, total a liberar
+  medicoes: MedicaoLinha[];
+}
+
+// ---------- Gasto × Retorno (visão da diretoria) ----------
+
+/** Grupos de custo pelo plano financeiro do Sienge. */
+export type CategoriaCusto =
+  | 'Mão de obra própria' | 'Equipamentos e veículos' | 'Materiais' | 'Serviços e subempreiteiros'
+  | 'Impostos sobre a receita' | 'Adiantamentos a fornecedores' | 'Outros';
+
+export interface GastoRetornoObra {
+  obraId: string; obra: string;
+  gasto: number;                // contas a pagar da obra (sem previsões), pela competência
+  pago: number; aPagar: number;
+  receita: number;              // contas a receber da obra (sem previsões), pela competência
+  medido: number;               // parte da receita que veio de medições
+  recebido: number; aReceber: number; vencido: number;
+  resultado: number;            // receita − gasto
+  margem: number | null;        // resultado ÷ receita, em %
+  caixa: number;                // recebido − pago
+  categorias: { categoria: CategoriaCusto; valor: number; pct: number }[];
+}
+
+export interface ConferenciaItem {
+  id: string;
+  titulo: string;               // o que tem que bater com o quê
+  rotuloA: string; a: number;
+  rotuloB: string; b: number;
+  diferenca: number;            // a − b
+  ok: boolean;
+  explicacao: string;
+}
+
+export interface GastoRetornoDetalhe extends GastoRetornoObra {
+  contrato: { valor: number; medido: number; aMedir: number; pct: number | null } | null; // contrato com o cliente
+  mensal: { periodo: string; gasto: number; receita: number; acumulado: number }[];
+  maioresDespesas: { credor: string; valor: number; categoria: CategoriaCusto }[];
+  conferencia: ConferenciaItem[];
+}
+
+export interface GastoRetornoResponse {
+  mock: boolean;
+  aviso: string | null;
+  de: string; ate: string;
+  total: Pick<GastoRetornoObra, 'gasto' | 'pago' | 'receita' | 'recebido' | 'resultado' | 'margem'>;
+  obras: GastoRetornoObra[];
+  obra: GastoRetornoDetalhe | null;   // com obra escolhida
+}

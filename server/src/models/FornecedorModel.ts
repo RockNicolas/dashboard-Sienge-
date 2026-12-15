@@ -36,6 +36,11 @@ export const FornecedorModel = {
       VALUES (?, '', '', '', '', '', '', NULL, ?)`).run(id, new Date().toISOString());
   },
 
+  /** Esquece o cadastro do credor (o Sienge avisou que mudou): é buscado de novo na próxima sincronização. */
+  remover(id: string): void {
+    db.prepare('DELETE FROM fornecedores WHERE id = ?').run(id);
+  },
+
   limpar(): void {
     db.exec('DELETE FROM fornecedores');
   },

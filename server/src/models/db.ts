@@ -34,6 +34,16 @@ CREATE TABLE IF NOT EXISTS obra_insumos (obraId TEXT PRIMARY KEY, obra TEXT, jso
 -- solicitações de compra (SC) de origem de cada item de pedido: buscadas sob demanda, não mudam depois do pedido
 CREATE TABLE IF NOT EXISTS pedido_solicitacao (pedido TEXT NOT NULL, item INTEGER NOT NULL, json TEXT NOT NULL, em TEXT NOT NULL, PRIMARY KEY (pedido, item));
 CREATE TABLE IF NOT EXISTS solicitacoes (id TEXT PRIMARY KEY, json TEXT NOT NULL, em TEXT NOT NULL);
+-- caixa de entrada dos webhooks do Sienge: o id é o x-sienge-id (idempotência); o corpo só traz ids
+CREATE TABLE IF NOT EXISTS webhook_eventos (
+  id TEXT PRIMARY KEY, recebido TEXT NOT NULL, hookId TEXT, tenant TEXT, evento TEXT NOT NULL, payload TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente', tentativas INTEGER NOT NULL DEFAULT 0, processado TEXT, erro TEXT);
+CREATE INDEX IF NOT EXISTS i_webhook_status ON webhook_eventos(status, recebido);
+-- caixa de entrada dos webhooks do Sienge: o id é o x-sienge-id (idempotência); o corpo só traz ids
+CREATE TABLE IF NOT EXISTS webhook_eventos (
+  id TEXT PRIMARY KEY, recebido TEXT NOT NULL, hookId TEXT, tenant TEXT, evento TEXT NOT NULL, payload TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente', tentativas INTEGER NOT NULL DEFAULT 0, processado TEXT, erro TEXT);
+CREATE INDEX IF NOT EXISTS i_webhook_status ON webhook_eventos(status, recebido);
 CREATE INDEX IF NOT EXISTS i_fin_data ON fin_registros(tipo, data);
 CREATE INDEX IF NOT EXISTS i_compras_data ON compras(data);
 CREATE INDEX IF NOT EXISTS i_consumos_data ON consumos(data);
@@ -62,3 +72,12 @@ export function transacao(fn: () => void): void {
   db.exec('BEGIN');
   try { fn(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
+
+// contratos do Suprimentos e suas medições, por obra (JSON normalizado); contratos_sync diz quando cada obra foi buscada
+db.exec(`
+CREATE TABLE IF NOT EXISTS contratos_sienge (obraId TEXT NOT NULL, tipo TEXT NOT NULL, chave TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (obraId, tipo, chave));
+CREATE TABLE IF NOT EXISTS contratos_sync (obraId TEXT PRIMARY KEY, em TEXT NOT NULL);
+`);
+
+// sessões do painel: só o hash (SHA-256) do id que vai no cookie; sobrevivem a reinício do servidor
+db.exec('CREATE TABLE IF NOT EXISTS sessoes (idHash TEXT PRIMARY KEY, usuario TEXT NOT NULL, exp INTEGER NOT NULL)');

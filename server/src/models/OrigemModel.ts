@@ -37,6 +37,12 @@ export const OrigemModel = {
     return r.em;
   },
 
+  /** Esquece uma SC (cabeçalho e itens, chaves "id" e "id/item"); sem id, esquece todas. */
+  esquecerSolicitacao(id?: string): void {
+    if (!id) { db.exec('DELETE FROM solicitacoes'); return; }
+    db.prepare('DELETE FROM solicitacoes WHERE id = ? OR substr(id, 1, ?) = ?').run(id, id.length + 1, `${id}/`);
+  },
+
   limpar(): void {
     db.exec('DELETE FROM pedido_solicitacao; DELETE FROM solicitacoes;');
   },

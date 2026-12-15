@@ -29,7 +29,7 @@ interface LinhaResumo { nome: string; m: Metrica; fmt: (n: number) => string; bo
 
 export default function ComparativosPage() {
   const nav = useNavigate();
-  const { filtros } = useDashboard();
+  const { filtros, novidades } = useDashboard();
   const [grupo, setGrupoEstado] = useState<GrupoComparativo>(lerGrupo);
   const [ref, setRef] = useState(() => diaLocal(new Date()));
   const [d, setD] = useState<ComparativoResponse | null>(null);
@@ -47,7 +47,7 @@ export default function ComparativosPage() {
         else if (vivo) setErro((e as Error).message);
       });
     return () => { vivo = false; };
-  }, [grupo, ref, filtros.obra, nav]);
+  }, [grupo, ref, filtros.obra, novidades, nav]);
 
   const setGrupo = (g: GrupoComparativo) => {
     setGrupoEstado(g);

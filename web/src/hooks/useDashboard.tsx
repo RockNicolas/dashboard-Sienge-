@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { DashboardResponse } from '@server/types';
+import type { AvisoAoVivo, DashboardResponse } from '@server/types';
 import { api, NaoAutenticado, type FiltrosUI } from '../api/client';
 
 interface Estado {
@@ -11,6 +11,9 @@ interface Estado {
   aplicar: (f: FiltrosUI) => void;
   atualizar: () => void;
   versao: number;          // muda a cada "↻ Sienge" (outras telas, como o financeiro, também forçam a busca)
+  novidades: number;       // muda quando o Sienge avisa (webhook) que algo mudou: as telas releem sem forçar o Sienge
+  aoVivo: boolean;         // canal de avisos do servidor conectado
+  ultimoAviso: AvisoAoVivo | null;
 }
 
 const Ctx = createContext<Estado | null>(null);
@@ -37,8 +40,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [erro, setErro] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
 
-  const carregar = useCallback(async (f: FiltrosUI, forcar = false) => {
-    setCarregando(true);
+  const carregar = useCallback(async (f: FiltrosUI, forcar = false, silencioso = false) => {
+    if (!silencioso) setCarregando(true);
     setErro(null);
     try {
       setDados(await api.dashboard(f, forcar));
@@ -52,9 +55,34 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void carregar(filtros); }, [filtros, carregar]);
 
+  // Avisos ao vivo: quando o Sienge manda um webhook, o servidor atualiza o banco local e avisa aqui.
+  // As telas releem do servidor (que busca só o que mudou), sem tela de carregando e sem precisar do ↻ Sienge.
+  const [novidades, setNovidades] = useState(0);
+  const [aoVivo, setAoVivo] = useState(false);
+  const [ultimoAviso, setUltimoAviso] = useState<AvisoAoVivo | null>(null);
+  const filtrosAtuais = useRef(filtros);
+  filtrosAtuais.current = filtros;
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return;
+    const es = new EventSource('/api/eventos');
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    es.onopen = () => setAoVivo(true);
+    es.onerror = () => setAoVivo(false); // reconecta sozinho; sessão expirada (401) encerra o canal
+    es.addEventListener('dados', ev => {
+      const aviso = JSON.parse((ev as MessageEvent<string>).data) as AvisoAoVivo;
+      clearTimeout(espera); // junta avisos seguidos em uma releitura só
+      espera = setTimeout(() => {
+        setUltimoAviso(aviso);
+        setNovidades(n => n + 1);
+        void carregar(filtrosAtuais.current, false, true);
+      }, 800);
+    });
+    return () => { clearTimeout(espera); es.close(); };
+  }, [carregar]);
+
   return (
     <Ctx.Provider value={{
-      dados, carregando, erro, filtros, versao, aplicar: setFiltros,
+      dados, carregando, erro, filtros, versao, novidades, aoVivo, ultimoAviso, aplicar: setFiltros,
       atualizar: () => { setVersao(v => v + 1); void carregar(filtros, true); },
     }}>
       {children}

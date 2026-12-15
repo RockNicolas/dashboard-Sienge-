@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { env } from '../config/env';
 import { ConfigModel } from '../models/ConfigModel';
+import { ContratosModel } from '../models/ContratosModel';
 import { DadosModel } from '../models/DadosModel';
 import { FornecedorModel } from '../models/FornecedorModel';
 import { ObraInsumosModel } from '../models/ObraInsumosModel';
@@ -117,6 +118,7 @@ export const ConfigService = {
     FornecedorModel.limpar();
     ObraInsumosModel.limpar();
     OrigemModel.limpar();
+    ContratosModel.limpar();
   },
 
   /** Aplica campos do formulário sobre a configuração salva, sem gravar (usado no "Testar conexão"). */
