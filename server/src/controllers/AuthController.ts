@@ -31,6 +31,6 @@ export const AuthController = {
   },
 
   me(req: Request, res: Response): void {
-    res.json({ usuario: req.usuario });
+    res.json({ usuario: req.usuario, ...req.perfil });
   },
 };

@@ -673,3 +673,5 @@ table.origem-fontes td:nth-child(3) { min-width: 18rem; } table.origem-fontes td
 .evolucao-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.625rem; margin-bottom: 0.5rem; font-size: 0.875rem; }
 .regra-grafico { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; margin-top: 0.625rem; font-size: 0.75rem; }
 @media print { .legenda-cores { justify-content: flex-start; } }
+.form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 0.4rem; }
+.form legend { font-weight: 650; font-size: 0.875rem; padding: 0; margin-bottom: 0.4rem; }

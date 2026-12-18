@@ -312,6 +312,6 @@ export const MockService = {
         }
       }
     }
-    return (cache = { compras, consumos, obras: OBRAS, fornecedores: CADASTRO_FORNECEDORES });
+    return (cache = { compras: compras.filter(c => c.autorizado), consumos, obras: OBRAS, fornecedores: CADASTRO_FORNECEDORES });
   },
 };

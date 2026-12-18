@@ -1,7 +1,8 @@
 import type { Scale } from 'chart.js';
 
+/** Valor sempre com centavos, sem arredondar (R$ 1.234,56). */
 export const brl = (n: number | null | undefined) =>
-  (n ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  (n ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Preço unitário: sempre com centavos (R$ 2,10). */
 export const brlPreco = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });

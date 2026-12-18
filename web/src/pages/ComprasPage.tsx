@@ -24,8 +24,9 @@ export default function ComprasPage() {
 
   const materiais = useMemo(() => {
     const t = paraBusca(buscaMat.trim());
-    // busca pelo nome, pelo número do insumo no Sienge ou pelo código auxiliar
-    return (d?.historico ?? []).filter(m => !t || [m.insumo, m.insumoId, m.codigo].some(v => paraBusca(v).includes(t)));
+    // busca pelo nome, pelo número do insumo no Sienge, pelo código auxiliar ou pelo nº de um pedido que comprou o material
+    const doPedido = new Set(t ? (d?.compras ?? []).filter(c => paraBusca(c.pedido).includes(t)).map(c => c.insumoId) : []);
+    return (d?.historico ?? []).filter(m => !t || doPedido.has(m.insumoId) || [m.insumo, m.insumoId, m.codigo].some(v => paraBusca(v).includes(t)));
   }, [d, buscaMat]);
 
   const itens = useMemo(() => {
@@ -51,7 +52,7 @@ export default function ComprasPage() {
 
       <Card titulo="Materiais comprados">
         <p className="muted">Clique em um material para ver o detalhe: preço em cada compra, preço por fornecedor e todas as compras. Preço = preço unitário líquido do pedido.</p>
-        <Busca valor={buscaMat} onChange={setBuscaMat} placeholder="Buscar material ou nº do insumo…" info={`${fmt(materiais.length)} materiais`} />
+        <Busca valor={buscaMat} onChange={setBuscaMat} placeholder="Buscar material, nº do insumo ou nº do pedido…" info={`${fmt(materiais.length)} materiais`} />
         {materiais.length ? (
           <div className="tabela-rolagem">
             <table className="resp">
@@ -89,7 +90,7 @@ export default function ComprasPage() {
       <Card titulo="Itens dos pedidos de compra">
         <Busca
           valor={buscaItens} onChange={setBuscaItens}
-          placeholder="Buscar por pedido, fornecedor, obra, material, nº do insumo, marca, comprador…"
+          placeholder="Buscar por nº do pedido, fornecedor, obra (nome ou código), material, nº do insumo, marca, comprador…"
           info={itens.length > nItens ? `mostrando ${fmt(nItens)} de ${fmt(itens.length)}` : `${fmt(itens.length)} itens`}
         />
         {cortado && <p className="muted">O período tem {fmt(d.comprasTotal)} itens: aqui aparecem os {fmt(d.compras.length)} mais recentes (os totais acima consideram todos).</p>}

@@ -97,7 +97,7 @@ function planos(movs: MovimentoBancario[], obraId?: string, obrasIds?: string[])
 function resumoParcela(tipo: ParcelaResumo['tipo'], p: ContaPagar | ContaReceber, f: number): ParcelaResumo {
   return {
     tipo, parceiro: 'credor' in p ? p.credor : p.cliente, documento: p.documento,
-    obra: [...new Set(p.obras.map(o => o.nome.trim()).filter(Boolean))].join(', ') || '—',
+    obra: [...new Set(p.obras.filter(o => o.nome.trim()).map(o => (o.id ? `${o.id} · ${o.nome.trim()}` : o.nome.trim())))].join(', ') || '—',
     vencimento: p.vencimento, valor: r2(p.valor * f), saldo: r2(p.saldo * f), situacao: p.situacao,
   };
 }

@@ -285,18 +285,18 @@ function dashboard(wb: ExcelJS.Workbook, r: Relatorio, info: string): { graficos
     ws.getRow(lin + 1).height = 26;
   };
   const s = r.painel.resumo;
-  [['Total comprado', s.comprado, F_BRL0], ['Pedidos de compra', s.pedidos, F_INT], ['Ticket médio', s.ticketMedio, F_BRL0],
+  [['Total comprado', s.comprado, F_BRL], ['Pedidos de compra', s.pedidos, F_INT], ['Ticket médio', s.ticketMedio, F_BRL],
     ['Fornecedores', s.fornecedores, F_INT], ['Materiais diferentes', s.insumos, F_INT], ['Obras com compra', s.obrasComCompra, F_INT],
   ].forEach(([rot, v, f], i) => kpi(4, i, rot as string, v as number, f as string, PALETA[i]));
   const segunda: [string, number, string][] = [];
   if (r.custos?.obras.length) {
     const t = r.custos.obras.reduce((a, o) => ({ orcado: a.orcado + o.orcado, atendido: a.atendido + o.atendido, pendente: a.pendente + o.pendente }),
       { orcado: 0, atendido: 0, pendente: 0 });
-    segunda.push(['Orçado (obras)', t.orcado, F_BRL0], ['Atendido (realizado)', t.atendido, F_BRL0], ['Pendente (comprometido)', t.pendente, F_BRL0]);
+    segunda.push(['Orçado (obras)', t.orcado, F_BRL], ['Atendido (realizado)', t.atendido, F_BRL], ['Pendente (comprometido)', t.pendente, F_BRL]);
   }
   if (r.financeiro) {
     const f = r.financeiro.resumo;
-    segunda.push(['Receitas', f.aReceber, F_BRL0], ['Despesas', f.aPagar, F_BRL0], ['Resultado', r2(f.aReceber - f.aPagar), F_BRL0]);
+    segunda.push(['Receitas', f.aReceber, F_BRL], ['Despesas', f.aPagar, F_BRL], ['Resultado', r2(f.aReceber - f.aPagar), F_BRL]);
   }
   segunda.slice(0, 6).forEach(([rot, v, f], i) => kpi(7, i, rot, v, f, PALETA[(i + 2) % PALETA.length]));
 

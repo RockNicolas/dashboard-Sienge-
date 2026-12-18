@@ -15,11 +15,11 @@ const FORMATOS: { id: Formato; nome: string; desc: string }[] = [
 ];
 
 const SECOES = [
-  { id: 'geral', nome: 'Visão geral' },
-  { id: 'compras', nome: 'Histórico de compras' },
-  { id: 'fornecedores', nome: 'Fornecedores' },
-  { id: 'custos', nome: 'Custos por obra' },
-  { id: 'resultado', nome: 'Resultado da obra' },
+  { id: 'geral', nome: 'Visão geral', modulo: 'geral' },
+  { id: 'compras', nome: 'Histórico de compras', modulo: 'compras' },
+  { id: 'fornecedores', nome: 'Fornecedores', modulo: 'fornecedores' },
+  { id: 'custos', nome: 'Custos por obra', modulo: 'custos-obra' },
+  { id: 'resultado', nome: 'Resultado da obra', modulo: 'resultado-obra' },
 ] as const;
 type SecaoId = (typeof SECOES)[number]['id'];
 
@@ -30,7 +30,10 @@ export default function ExportarDialog({ aberto, fechar }: { aberto: boolean; fe
   const { dados, filtros } = useDashboard();
   const [formato, setFormato] = useState<Formato>('dashboard');
   const [f, setF] = useState<FiltrosUI>(filtros);
-  const [secoes, setSecoes] = useState<SecaoId[]>(SECOES.map(s => s.id));
+  const [marcadas, setSecoes] = useState<SecaoId[]>(SECOES.map(s => s.id));
+  // só as seções dos módulos que o usuário acessa (o servidor também confere)
+  const disponiveis = SECOES.filter(s => dados?.modulos.includes(s.modulo));
+  const secoes = marcadas.filter(s => disponiveis.some(d => d.id === s));
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -113,7 +116,7 @@ export default function ExportarDialog({ aberto, fechar }: { aberto: boolean; fe
           <fieldset>
             <legend>Conteúdo</legend>
             <div className="secoes">
-              {SECOES.map(s => (
+              {disponiveis.map(s => (
                 <label key={s.id} className={secoes.includes(s.id) ? 'on' : ''}>
                   <input type="checkbox" checked={secoes.includes(s.id)} onChange={() => alternar(s.id)} />{s.nome}
                 </label>

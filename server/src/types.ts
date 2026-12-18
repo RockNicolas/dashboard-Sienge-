@@ -1,4 +1,5 @@
 // Tipos de domínio e contratos da API (importados também pelo frontend, apenas como tipo).
+import type { ModuloId } from './modulos';
 
 /**
  * Item de pedido de compra do Sienge (GET /purchase-orders + /purchase-orders/{id}/items, spec purchase-orders-v1).
@@ -194,6 +195,8 @@ export interface DashboardResponse extends DashboardData {
   janela: (JanelaSync & { periodo: PeriodoSync }) | null; // o que vem do Sienge (null = sem escolha: segue o filtro)
   aviso: string | null;    // sincronização com o Sienge falhou ou ficou parcial (cota, conexão...)
   usuario: string;
+  admin: boolean;          // administrador principal (PAINEL_USUARIO): cadastra usuários e libera módulos
+  modulos: ModuloId[];     // módulos que este usuário acessa (o administrador, todos)
   atualizado: string;
   obrasDisponiveis: Obra[];
   escopoObras: string[] | null;  // obras de "O que puxar" (null = sem restrição: "Todas as obras" é a empresa)
@@ -803,3 +806,20 @@ export interface AnaliseObraResponse {
   comparada: DetalheObra | null;
   diferenca: DiferencaObras | null;
 }
+
+// ---------- usuários do painel e módulos liberados ----------
+export interface UsuarioPainel {
+  usuario: string;
+  criado: string;
+  ativo: boolean;          // inativo não consegue entrar
+  principal: boolean;      // PAINEL_USUARIO do .env: acessa tudo e não pode ser alterado nem excluído
+  modulos: ModuloId[];
+}
+
+export interface UsuariosResponse {
+  usuarios: UsuarioPainel[];
+  modulos: { id: ModuloId; nome: string; grupo: string }[];
+}
+
+/** Criar (usuario + senha) e alterar (modulos, ativo, senha nova): o que não vem fica como está. */
+export interface UsuarioEntrada { usuario?: string; senha?: string; modulos?: ModuloId[]; ativo?: boolean }

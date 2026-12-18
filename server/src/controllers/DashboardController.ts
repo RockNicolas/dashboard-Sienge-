@@ -9,6 +9,7 @@ import { QuotaService } from '../services/quota.service';
 import { CustosObraService } from '../services/custos-obra.service';
 import { escopoObras, SyncConfigService } from '../services/sync-config.service';
 import { SyncService } from '../services/sync.service';
+import { temAcesso } from '../modulos';
 import type { DashboardResponse } from '../types';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -16,6 +17,8 @@ const param = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
 export const DashboardController = {
   async dashboard(req: Request, res: Response): Promise<void> {
+    const perfil = req.perfil!;
+    if (!perfil.modulos.length) throw Object.assign(new Error('Você ainda não tem acesso a nenhum módulo: peça ao administrador.'), { status: 403 });
     const hoje = new Date();
     // sem datas no filtro: o período escolhido em Configurações (o que vem do Sienge) ou os últimos 12 meses
     const janela = ConfigService.mock() ? null : SyncConfigService.janela(hoje);
@@ -50,6 +53,8 @@ export const DashboardController = {
       janela,
       aviso,
       usuario: req.usuario ?? '',
+      admin: perfil.admin,
+      modulos: perfil.modulos,
       atualizado: SincronizacaoModel.ultima()?.em ?? new Date().toISOString(),
       obrasDisponiveis: escolhidas ? dados.obras.filter(o => escolhidas.includes(o.id)) : dados.obras,
       escopoObras: escolhidas,
@@ -60,6 +65,9 @@ export const DashboardController = {
       anterior,
       ...AnalyticsService.dashboard(dados, { from, to, obraId, obrasIds }),
     };
+    // quem não tem os módulos de compras recebe só o necessário para o menu e os filtros (sem itens de pedido nem fornecedores)
+    // shortcut: os totais do resumo ainda vão; separar o dashboard em endpoints por módulo se isso importar.
+    if (!temAcesso(perfil, ['geral', 'compras', 'fornecedores'])) Object.assign(body, { compras: [], historico: [], fornecedores: [] });
     res.json(body);
   },
 

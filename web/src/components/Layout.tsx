@@ -174,9 +174,9 @@ function Conteudo() {
           >{menuAberto ? '✕' : '☰'}</button>
         </div>
         <nav>
-          {MENU.map(m => (
+          {MENU.filter(m => dados?.modulos.includes(m.modulo)).map((m, i, l) => (
             <Fragment key={m.to}>
-              {m.secao && <small className="nav-secao">{m.secao}</small>}
+              {m.secao && m.secao !== l[i - 1]?.secao && <small className="nav-secao">{m.secao}</small>}
               <NavLink to={m.to} end={m.end} title={m.label} className={({ isActive }) => (isActive ? 'on' : '')}>
                 <Icone nome={m.icone} />{m.label}
               </NavLink>
@@ -187,7 +187,8 @@ function Conteudo() {
         <div className="side-foot">
           <div className="user"><span className="avatar">{dados?.usuario?.[0] ?? '?'}</span><span>{dados?.usuario}</span></div>
           <button onClick={() => nav('/origem-dados')} title="De onde vem cada informação no Sienge"><span>ⓘ</span> <span className="txt">Origem dos dados</span></button>
-          <button onClick={() => nav('/configuracoes')} title="Configurações (conexão com o Sienge)"><span>⚙</span> <span className="txt">Configurações</span></button>
+          {dados?.admin && <button onClick={() => nav('/usuarios')} title="Cadastrar usuários e liberar os módulos de cada um"><span>👤</span> <span className="txt">Usuários</span></button>}
+          {dados?.admin && <button onClick={() => nav('/configuracoes')} title="Configurações (conexão com o Sienge)"><span>⚙</span> <span className="txt">Configurações</span></button>}
           <button onClick={alternar} title="Alternar tema"><span>{escuro(tema) ? '☀' : '☾'}</span> <span className="txt">{escuro(tema) ? 'Tema claro' : 'Tema escuro'}</span></button>
           <button onClick={sair} title="Sair"><span>⎋</span> <span className="txt">Sair</span></button>
         </div>

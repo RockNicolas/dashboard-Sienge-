@@ -75,7 +75,7 @@ export const DadosModel = {
       FROM compras c
       LEFT JOIN fornecedores f ON f.id = c.fornecedorId
       LEFT JOIN obras o ON o.id = c.obraId
-      WHERE c.data >= ? AND c.data <= ?`).all(de, ate) as unknown as (Omit<Compra, 'autorizado' | 'atrasado'> & { autorizado: number; atrasado: number })[];
+      WHERE c.data >= ? AND c.data <= ? AND COALESCE(c.autorizado, 1) <> 0`).all(de, ate) as unknown as (Omit<Compra, 'autorizado' | 'atrasado'> & { autorizado: number; atrasado: number })[];
     return {
       compras: compras.map(c => ({ ...c, autorizado: c.autorizado !== 0, atrasado: c.atrasado !== 0 })),
       consumos: db.prepare('SELECT * FROM consumos WHERE data >= ? AND data <= ?').all(de, ate) as unknown as Consumo[],

@@ -39,6 +39,11 @@ CREATE INDEX IF NOT EXISTS i_compras_data ON compras(data);
 CREATE INDEX IF NOT EXISTS i_consumos_data ON consumos(data);
 `);
 
+// usuários cadastrados pelo administrador: módulos liberados (JSON) e se podem entrar
+for (const col of ["modulos TEXT NOT NULL DEFAULT '[]'", 'ativo INTEGER NOT NULL DEFAULT 1']) {
+  try { db.exec(`ALTER TABLE usuarios ADD COLUMN ${col}`); } catch { /* coluna já existe */ }
+}
+
 // consumos importados de relatórios ficam marcados com origem 'rel:<id>'; os da API com 'api'
 try { db.exec("ALTER TABLE consumos ADD COLUMN origem TEXT DEFAULT 'api'"); } catch { /* coluna já existe */ }
 // requisições bulk-data têm cota diária própria

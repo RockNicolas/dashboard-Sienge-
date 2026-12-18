@@ -28,7 +28,7 @@ const COR_STATUS = { bom: '#16a34a', melhorar: '#eab308', atencao: '#ea580c', ru
 const corMargem = (resultado: number, receitas: number) => { const st = statusMargem(resultado, receitas); return st ? COR_STATUS[st.nivel] : PRINCIPAL; };
 const LIMITE_ITENS = 300;
 
-const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const brl2 = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const brlCurto = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 });
 const num = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
